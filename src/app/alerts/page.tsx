@@ -236,7 +236,7 @@ function AlertSettings({
     [held, rules, slos],
   );
 
-  const save = async (extra: { webhookUrl?: string | null } = {}) => {
+  const save = async (extra: { webhookUrl?: string | null; allowLanWebhooks?: boolean } = {}) => {
     setSaving(true);
     setError(null);
     setSaved(null);
@@ -581,6 +581,7 @@ function AlertSettings({
         status={webhook}
         busy={saving}
         onSet={(url) => save({ webhookUrl: url })}
+        onSetLan={(allow) => save({ allowLanWebhooks: allow })}
         onSaved={onSaved}
       />
     </>
@@ -592,12 +593,14 @@ function WebhookSettings({
   status,
   busy,
   onSet,
+  onSetLan,
   onSaved,
 }: {
   held: AlertingSettings;
   status: AlertWebhookStatus | null;
   busy: boolean;
   onSet: (url: string | null) => Promise<void>;
+  onSetLan: (allow: boolean) => Promise<void>;
   onSaved: () => Promise<void>;
 }) {
   const [url, setUrl] = useState("");
@@ -690,6 +693,21 @@ function WebhookSettings({
             {testError}
           </p>
         )}
+        <div className="space-y-1">
+          <label className="font-ui flex items-center gap-2 text-sm">
+            <input
+              type="checkbox"
+              checked={Boolean(held.webhook.allowLanWebhooks)}
+              disabled={busy}
+              onChange={(e) => void onSetLan(e.target.checked)}
+            />
+            Allow private network (LAN) webhooks
+          </label>
+          <p className="text-xs text-[color:var(--muted)]">
+            Allow alert webhooks to reach private LAN addresses such as Home Assistant or ntfy.
+            Loopback, cloud metadata, and Eugene ports stay blocked.
+          </p>
+        </div>
         <p className="text-xs text-[color:var(--muted)]">
           The address is kept sealed and never shown again. Each alert is posted when it fires and
           when it resolves, tried three times. A webhook that fails never stops alerts showing here.
