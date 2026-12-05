@@ -30,7 +30,12 @@ const cases = [
     "backend.node ?? null, backend.driver",
     "backend.driver",
   ],
-  ["server outcome filtering", "app/metrics/page.tsx", "outcome=${outcome}", "ignored=${outcome}"],
+  [
+    "server outcome filtering",
+    "app/metrics/useMetricsData.ts",
+    "outcome=${outcome}",
+    "ignored=${outcome}",
+  ],
   [
     "unknown tail latency",
     "components/GatewayOperations.tsx",

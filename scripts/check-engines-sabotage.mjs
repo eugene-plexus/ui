@@ -20,25 +20,25 @@ const web = root;
 const cases = [
   [
     "collapsed engine management",
-    "app/inference/page.tsx",
+    "app/inference/EngineManagement.tsx",
     "const [expanded, setExpanded] = useState(false);",
     "const [expanded, setExpanded] = useState(true);",
   ],
   [
     "manual setup disclosure",
-    "app/inference/page.tsx",
+    "app/inference/EngineManagement.tsx",
     "{(reason || manual) && (\n                <details",
     "{(reason || manual) && (\n                <details open",
   ],
   [
     "visible installation failure",
-    "app/inference/page.tsx",
+    "app/inference/EngineManagement.tsx",
     "if (needsAttention) setExpanded(true);",
     "if (false) setExpanded(true);",
   ],
   [
     "duplicate model identity",
-    "app/inference/page.tsx",
+    "app/inference/RowView.tsx",
     '!repeatsModel(row.runtime, row.model ?? "")',
     "true",
   ],
