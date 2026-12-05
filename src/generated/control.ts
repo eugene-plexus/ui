@@ -6502,6 +6502,13 @@ export interface components {
             configured: boolean;
             /** @description The webhook's host only. The address is a secret and is never shown back. */
             host?: string | null;
+            /**
+             * @description When true, alert webhooks may target private RFC1918/LAN addresses
+             *     (such as Home Assistant or ntfy on the owner's network). Loopback,
+             *     link-local/cloud metadata, and Eugene's own ports are always refused.
+             * @default false
+             */
+            allowLanWebhooks: boolean;
         };
         AlertingSettings: {
             rules: components["schemas"]["AlertRule"][];
@@ -6515,6 +6522,12 @@ export interface components {
             slos: components["schemas"]["SloTarget"][];
             /** @description Absent keeps the webhook; null or empty removes it. */
             webhookUrl?: string | null;
+            /**
+             * @description Optional owner opt-in allowing alert webhooks on private LAN addresses
+             *     (default false). Absent keeps the current setting. Loopback, link-local,
+             *     cloud metadata, and Eugene's own ports are always refused.
+             */
+            allowLanWebhooks?: boolean;
         };
         /** @enum {string} */
         AlertState: "firing" | "resolved";
@@ -6625,6 +6638,11 @@ export interface components {
             /** @description The webhook address, sealed under the passphrase-derived key. */
             sealedWebhookUrl?: string | null;
             webhookHost?: string | null;
+            /**
+             * @description Owner opt-in allowing private LAN alert webhooks (default false).
+             * @default false
+             */
+            allowLanWebhooks: boolean;
         };
         /**
          * @description Where a model runs, as the gateway's `ModelLocality` says it (row 40).
@@ -10543,10 +10561,26 @@ export interface operations {
                 };
             };
             /**
-             * @description This root is already active, or the standby is behind and
-             *     `force` was not set. `detail` reports the gap.
+             * @description This root is already active, or `force` was not set and the
+             *     standby is behind or cannot say how far behind it is (it has
+             *     not read the active root since it started, or its replication
+             *     is not running). `detail` reports the gap, or why it is not
+             *     known and the last entry applied.
              */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+            /**
+             * @description The promotion was not written (the log refused the entry).
+             *     This node is still a standby and follows the active root
+             *     again. `detail` names the cause.
+             */
+            500: {
                 headers: {
                     [name: string]: unknown;
                 };

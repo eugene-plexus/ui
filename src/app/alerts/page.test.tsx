@@ -44,7 +44,7 @@ const SETTINGS = {
   defaults: false,
   rules: [{ id: "gpu-hot", kind: "gpu-hot", enabled: true, threshold: 85, forMinutes: 5 }],
   slos: [],
-  webhook: { configured: true, host: "hooks.lan" },
+  webhook: { configured: true, host: "hooks.lan", allowLanWebhooks: false },
 };
 
 function json(body: unknown, status = 200): Response {
@@ -55,9 +55,11 @@ function json(body: unknown, status = 200): Response {
 }
 
 let puts: unknown[];
+let serverAllowLan: boolean;
 
 beforeEach(() => {
   puts = [];
+  serverAllowLan = false;
   sessionStorage.clear();
   clearOperationsSession();
   vi.stubGlobal(
@@ -68,9 +70,22 @@ beforeEach(() => {
       if (url.endsWith("/control/v1/alerting") && init?.method === "PUT") {
         const body = JSON.parse(String(init.body));
         puts.push(body);
-        return json({ ...SETTINGS, rules: body.rules, slos: body.slos });
+        if (typeof body.allowLanWebhooks === "boolean") {
+          serverAllowLan = body.allowLanWebhooks;
+        }
+        return json({
+          ...SETTINGS,
+          rules: body.rules,
+          slos: body.slos,
+          webhook: { ...SETTINGS.webhook, allowLanWebhooks: serverAllowLan },
+        });
       }
-      if (url.endsWith("/control/v1/alerting")) return json(SETTINGS);
+      if (url.endsWith("/control/v1/alerting")) {
+        return json({
+          ...SETTINGS,
+          webhook: { ...SETTINGS.webhook, allowLanWebhooks: serverAllowLan },
+        });
+      }
       if (url.endsWith("/control/v1/nodes")) return json({ nodes: [{ name: "tower" }] });
       return json({});
     }),
@@ -117,5 +132,33 @@ describe("the Alerts page", () => {
       screen.getByText("The owner sets the rules, the SLO targets and where alerts are sent."),
     ).toBeTruthy();
     expect(screen.queryByRole("region", { name: "Rules" })).toBeNull();
+  });
+
+  it("reflects allowLanWebhooks from the server and sends it on toggle", async () => {
+    serverAllowLan = false;
+    render(<AlertsPage />);
+    const toggle = (await screen.findByRole("checkbox", {
+      name: "Allow private network (LAN) webhooks",
+    })) as HTMLInputElement;
+    expect(toggle.checked).toBe(false);
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(puts).toHaveLength(1));
+    expect((puts[0] as { allowLanWebhooks?: boolean }).allowLanWebhooks).toBe(true);
+    await waitFor(() => expect(toggle.checked).toBe(true));
+
+    fireEvent.click(toggle);
+    await waitFor(() => expect(puts).toHaveLength(2));
+    expect((puts[1] as { allowLanWebhooks?: boolean }).allowLanWebhooks).toBe(false);
+    await waitFor(() => expect(toggle.checked).toBe(false));
+  });
+
+  it("initializes the LAN webhooks toggle as checked when the server enables it", async () => {
+    serverAllowLan = true;
+    render(<AlertsPage />);
+    const toggle = (await screen.findByRole("checkbox", {
+      name: "Allow private network (LAN) webhooks",
+    })) as HTMLInputElement;
+    expect(toggle.checked).toBe(true);
   });
 });
