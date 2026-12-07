@@ -88,7 +88,16 @@ export function describeError(e: unknown): string {
   const outage = libraryOutage(e);
   if (outage) return outage.message;
   if (e instanceof ApiError) {
-    return problemMessage(e.body) ?? `${e.status} ${e.statusText}`;
+    const message = problemMessage(e.body) ?? `${e.status} ${e.statusText}`;
+    if (
+      e.status === 401 &&
+      e.target &&
+      e.target !== "agent" &&
+      !message.toLowerCase().includes(e.target.toLowerCase())
+    ) {
+      return `${e.target} refused authentication (HTTP 401): ${message}`;
+    }
+    return message;
   }
   return e instanceof Error ? e.message : String(e);
 }
@@ -267,6 +276,32 @@ function sessionCarried(options: RequestOptions): string | null {
   return getSessionToken();
 }
 
+/** Problem `type` URIs emitted by the local agent proxy itself when the
+ * browser's console session has been revoked or refused during token exchange
+ * (ui#21). A 401 from another component without one of these types is that
+ * component's own failure and must not sign the operator out of the console. */
+const AGENT_SESSION_REFUSAL_TYPES = new Set([
+  "https://github.com/eugene-plexus/agent#token-revoked",
+  "https://github.com/eugene-plexus/agent#exchange-refused",
+]);
+
+function problemType(body: unknown): string | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as Record<string, unknown>;
+  const detail = record.detail;
+  if (typeof detail === "object" && detail !== null) {
+    const innerType = (detail as Record<string, unknown>).type;
+    if (typeof innerType === "string") return innerType;
+  }
+  return typeof record.type === "string" ? record.type : null;
+}
+
+function isSessionRefusal(target: ProxyTarget, body: unknown): boolean {
+  if (target === "agent") return true;
+  const type = problemType(body);
+  return type !== null && AGENT_SESSION_REFUSAL_TYPES.has(type);
+}
+
 /**
  * A 401 on a request that used the stored session: clear it and bounce
  * to `/login`, which reads `next` to return here once signed in.
@@ -348,11 +383,6 @@ async function openStream(
     headers,
     signal: options.signal,
   });
-  // In operations mode a 401 is one machine's or route's answer, shown in
-  // place; only the exchange refusing the named session ends it.
-  if (response.status === 401 && !operations && !options.skipAuth && !options.bearer) {
-    sessionRefused(sent);
-  }
   if (!response.ok) {
     const text = await response.text();
     let parsed: unknown = text;
@@ -360,6 +390,18 @@ async function openStream(
       parsed = JSON.parse(text);
     } catch {
       // keep the raw text
+    }
+    // In operations mode a 401 is one machine's or route's answer, shown in
+    // place; only the exchange refusing the named session ends it. In owner
+    // mode, only a 401 refusing the console session itself ends it (ui#21).
+    if (
+      response.status === 401 &&
+      !operations &&
+      !options.skipAuth &&
+      !options.bearer &&
+      isSessionRefusal(target, parsed)
+    ) {
+      sessionRefused(sent);
     }
     throw new ApiError(response.status, response.statusText, parsed, target);
   }
@@ -420,7 +462,13 @@ async function jsonRequest<T>(
       parsed = text;
     }
   }
-  if (response.status === 401 && !operations && !options.skipAuth && !options.bearer) {
+  if (
+    response.status === 401 &&
+    !operations &&
+    !options.skipAuth &&
+    !options.bearer &&
+    isSessionRefusal(target, parsed)
+  ) {
     // Session expired or token rejected — clear it and bounce to login.
     sessionRefused(sent);
   }
