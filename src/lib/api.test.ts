@@ -125,26 +125,95 @@ describe("a 401 on a signed-in request", () => {
   });
 
   it("says so for every request that carried the session, not just the first", async () => {
-    // Home polls several things at once. The first 401 clears the token,
+    // Home polls several agent endpoints at once. The first 401 clears the token,
     // and a check made at response time would find it gone for the rest -
     // whose navigation, being later, is the one the browser keeps.
     setSessionToken("old-token");
     await Promise.allSettled([
       api.get("agent", "/v1/config"),
-      api.get("library", "/v1/models"),
-      api.get("gateway", "/v1/models"),
+      api.get("agent", "/v1/components"),
+      api.get("agent", "/v1/runtimes"),
     ]);
     expect(replace).toHaveBeenCalledTimes(3);
     for (const [url] of replace.mock.calls) expect(url).toContain("&reason=expired");
   });
 
-  it("the streaming path does the same, which it used to skip entirely", async () => {
+  it("the streaming path does the same when the session is refused", async () => {
     setSessionToken("old-token");
+    await expect(postStream("agent", "/v1/logs/stream", {})).rejects.toBeInstanceOf(ApiError);
+    expect(getSessionToken()).toBeNull();
+    expect(replace).toHaveBeenCalledWith(`/login?next=${NEXT}&reason=expired`);
+  });
+
+  it("a 401 from another component keeps the stored session and names the component (ui#21)", async () => {
+    setSessionToken("still-valid");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              detail: {
+                type: "https://github.com/eugene-plexus/control#invalid-token",
+                title: "Invalid token",
+                status: 401,
+                detail: "Token signature did not verify.",
+                component: "control",
+              },
+            }),
+            { status: 401, statusText: "Unauthorized" },
+          ),
+      ),
+    );
+    let caught: unknown;
+    try {
+      await api.get("control", "/v1/nodes");
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(ApiError);
+    expect(getSessionToken()).toBe("still-valid");
+    expect(replace).not.toHaveBeenCalled();
+    expect(describeError(caught)).toContain("control");
+    expect(describeError(caught)).toContain("Token signature did not verify.");
+
+    // Streaming calls to another component keep the session too.
     await expect(
       postStream("gateway", "/v1/chat/completions", { model: "m", messages: [] }),
     ).rejects.toBeInstanceOf(ApiError);
-    expect(getSessionToken()).toBeNull();
-    expect(replace).toHaveBeenCalledWith(`/login?next=${NEXT}&reason=expired`);
+    expect(getSessionToken()).toBe("still-valid");
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("a proxy-level revoked-session or exchange-refused 401 on any target still ends the session (ui#21)", async () => {
+    for (const problemType of [
+      "https://github.com/eugene-plexus/agent#token-revoked",
+      "https://github.com/eugene-plexus/agent#exchange-refused",
+    ]) {
+      setSessionToken("revoked-token");
+      replace.mockClear();
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(
+          async () =>
+            new Response(
+              JSON.stringify({
+                detail: {
+                  type: problemType,
+                  title: "Token revoked",
+                  status: 401,
+                  detail: "Session was explicitly logged out.",
+                  component: "agent",
+                },
+              }),
+              { status: 401 },
+            ),
+        ),
+      );
+      await expect(api.get("library", "/v1/models")).rejects.toBeInstanceOf(ApiError);
+      expect(getSessionToken()).toBeNull();
+      expect(replace).toHaveBeenCalledWith(`/login?next=${NEXT}&reason=expired`);
+    }
   });
 
   it("a supplied bearer being refused is not the session", async () => {
