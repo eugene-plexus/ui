@@ -742,6 +742,17 @@ export interface components {
              */
             expertBytes?: number | null;
             /**
+             * Lazybytes
+             * @description Bytes of tensors llama.cpp reads lazily from a host memory
+             *     mapping in its default `LLAMA_LAZY_MODE_AUTO` mode rather than
+             *     loading into graphics memory — `per_layer_token_embd.weight`
+             *     when larger than 4 GiB (Qwen 4 PLE, Gemma 4 PLE, DeepSeek V4.1
+             *     and HY-V4-Flash Engram tables; `src/llama-model-loader.cpp`
+             *     `lazy_read::add`). 0 when the model has none. Null when the
+             *     tensor table was not read.
+             */
+            lazyBytes?: number | null;
+            /**
              * Projectorpath
              * @description Absolute path to the vision projector found beside this
              *     model, if any. Becomes `--mmproj` on the launch line.
