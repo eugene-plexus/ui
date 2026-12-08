@@ -2439,6 +2439,13 @@ export interface components {
              *     not say: carried, and the answer labelled by its bytes (P2-2).
              */
             outputFormats?: string[] | null;
+            /**
+             * @description A local image model's `size` takes any width and height that are
+             *     multiples of this many pixels (row 67a: stable-diffusion.cpp
+             *     takes multiples of 8, or the model's own larger step). Null or
+             *     absent: the backend checks the size itself.
+             */
+            sizeMultiple?: number | null;
         };
         /**
          * @description Driver self-description, and the gateway's only source of truth

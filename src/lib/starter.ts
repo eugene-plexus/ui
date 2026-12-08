@@ -33,6 +33,8 @@ export function contextLabel(tokens: number): string {
  * `experts in RAM at 16k` and never as a dense spill. */
 export function fitLabel(fit: Fit | null | undefined): string {
   if (!fit) return "unknown";
+  // An image model's fit has no context (row 67a).
+  if (fit.contextLength == null) return verdictWord(fit);
   return `${verdictWord(fit)} at ${contextLabel(fit.contextLength)}`;
 }
 

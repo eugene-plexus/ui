@@ -1172,6 +1172,7 @@ const ENGINE_NAME: Record<string, string> = {
   mlx: "MLX",
   kev: "Kev",
   strata: "Strata",
+  sd_cpp: "stable-diffusion.cpp",
 };
 
 export function engineName(engine: string | null | undefined): string {

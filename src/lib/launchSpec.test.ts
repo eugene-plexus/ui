@@ -118,3 +118,75 @@ describe("contextPrefill", () => {
     expect(contextPrefill(16_384, null)).toBe(16_384);
   });
 });
+
+describe("an image model's parts and LoRAs (row 67a)", () => {
+  const FLUX: LibraryModel = {
+    id: "f1",
+    path: "/models/flux/flux1-dev-Q4_K_S.gguf",
+    format: "gguf",
+    name: "flux1-dev-Q4_K_S",
+    status: "present",
+    kind: "model",
+    task: "image_generation",
+    image: {
+      layout: "diffusion",
+      family: "flux",
+      slots: [
+        {
+          id: "vae",
+          kind: "vae",
+          required: true,
+          path: "/models/flux/ae.safetensors",
+          source: "same_folder",
+        },
+        {
+          id: "clip_l",
+          kind: "text_encoder",
+          required: true,
+          path: "/models/flux/clip_l.safetensors",
+          source: "same_folder",
+        },
+        {
+          id: "t5xxl",
+          kind: "text_encoder",
+          required: true,
+          source: "none",
+          need: "a T5-XXL text encoder",
+        },
+      ],
+      missing: ["text_encoder"],
+    },
+  };
+  const PROFILE: ModelProfile = {
+    authorSampling: true,
+    id: "p2",
+    name: "default",
+    default: true,
+    engine: "sd_cpp",
+    flags: {},
+    slots: {
+      t5xxl: "/models/enc/t5xxl_fp16.safetensors",
+      vae: "/models/vae/better-ae.safetensors",
+    },
+    loras: [
+      { path: "/models/loras/style.safetensors", weight: 0.8 },
+      { path: "/models/loras/detail.safetensors", weight: 0.4 },
+    ],
+  };
+
+  it("sends the Library's automatic parts, the profile's picks over them, and the stack in order", () => {
+    const spec = composeSpec(FLUX, PROFILE);
+    expect(spec.slots).toEqual({
+      vae: "/models/vae/better-ae.safetensors",
+      clip_l: "/models/flux/clip_l.safetensors",
+      t5xxl: "/models/enc/t5xxl_fp16.safetensors",
+    });
+    expect(spec.loras).toEqual(PROFILE.loras);
+  });
+
+  it("sends neither for a language model", () => {
+    const spec = composeSpec(MODEL, DEFAULT);
+    expect(spec).not.toHaveProperty("slots");
+    expect(spec).not.toHaveProperty("loras");
+  });
+});

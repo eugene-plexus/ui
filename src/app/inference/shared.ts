@@ -123,6 +123,7 @@ export function engineWord(engine: string): string {
   if (engine === "mlx") return "MLX";
   if (engine === "kev") return "Kev";
   if (engine === "strata") return "Strata";
+  if (engine === "sd_cpp") return "stable-diffusion.cpp";
   return engine;
 }
 

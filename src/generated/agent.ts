@@ -6481,6 +6481,11 @@ export interface components {
              *     `policy: manual` engine the way forward is an install the
              *     operator performs, and `manualInstall` carries the command
              *     itself.
+             *
+             *     When `installable: true`, a note about the build offered, or
+             *     absent (row 67a): stable-diffusion.cpp publishes no CUDA build
+             *     for Linux, so an NVIDIA card there is offered the Vulkan build,
+             *     and this says so beside the offer.
              */
             reason?: string;
             /**
@@ -7440,6 +7445,29 @@ export interface components {
              *     build without disturbing the rest of the install.
              */
             binary?: string;
+            /**
+             * @description `sd_cpp` only (row 67a): the file for each part of the image
+             *     model, by the engine's slot id, as the library spells it. The
+             *     agent resolves each to this node's spelling at every spawn, as
+             *     it does `modelPath`, and passes it with the engine's own flag
+             *     for that slot (`--vae`, `--llm`, `--t5xxl`, ...). `modelPath` is
+             *     the diffusion network (`--diffusion-model`) or a whole
+             *     checkpoint or diffusers folder (`-m`): a `diffusion_model` or
+             *     `model` entry here says which (the library's automatic slots
+             *     carry one), its path is ignored, and without either the
+             *     file's own tensor names decide. Composed from the library
+             *     model's automatic slots and the profile's choices;
+             *     `extraArgs` still win, last.
+             */
+            slots?: components["schemas"]["ImageSlotFiles"];
+            /**
+             * @description `sd_cpp` only (row 67a): the LoRAs applied to every image this
+             *     runtime makes, in order, each with its weight. Resolved to this
+             *     node's spelling at every spawn and handed to the companion
+             *     driver, which sends them with each request. Changing them
+             *     restarts nothing in the engine: they apply per request.
+             */
+            loras?: components["schemas"]["LoraStackEntry"][];
             profile?: components["schemas"]["RuntimeProfile"];
         };
         /**
@@ -7487,6 +7515,11 @@ export interface components {
          *       refuses a longer input. `extraArgs` still come last.
          *     * `reranking` — llama.cpp gets `--reranking` (it sets the
          *       pooling itself) and the same four defaults.
+         *     * `image` — an image model (row 67a), started by `sd_cpp`. Its
+         *       companion driver lists the `image` surface and nothing else, so
+         *       the gateway's image doors route to it. An `sd_cpp` runtime is
+         *       `image` whatever it declares (`auto` resolves to it); no other
+         *       engine accepts it.
          *
          *     **Measured on b10948 and b11552 (2026-10-11):** a model started
          *     without these flags answers neither `POST /v1/embeddings` (501)
@@ -7497,7 +7530,7 @@ export interface components {
          *     runtime by what its driver finds it answers, not by this field.
          * @enum {string}
          */
-        RuntimeMode: "auto" | "chat" | "embedding" | "reranking";
+        RuntimeMode: "auto" | "chat" | "embedding" | "reranking" | "image";
         /**
          * @description Combined declarative + operational view of one engine process.
          *     The declarative half is `RuntimeSpec` and is persisted; the
@@ -7601,6 +7634,8 @@ export interface components {
             };
             workingDirectory?: string;
             binary?: string;
+            slots?: components["schemas"]["ImageSlotFiles"];
+            loras?: components["schemas"]["LoraStackEntry"][];
             profile?: components["schemas"]["RuntimeProfile"];
             /**
              * @description Name of the companion `inference-driver` component the agent
@@ -10140,6 +10175,17 @@ export interface components {
          *     posture Eugene wants: the gateway is the authenticated front
          *     door.
          *
+         *     `sd_cpp` ("stable-diffusion.cpp", row 67a) drives upstream
+         *     `sd-server` and loads image models: a GGUF or a single-file
+         *     safetensors whose task is `image_generation`, with its companion
+         *     files (VAE, text encoders) named one by one on the command line
+         *     (`RuntimeSpec.slots`) and LoRAs applied per request
+         *     (`RuntimeSpec.loras`). Like vLLM it loads before it binds its
+         *     port, so alive-and-refusing is `loading`. It runs one generation
+         *     at a time. Eugene never points it at a Library folder to scan
+         *     (`--model-dir`) and never lets it download (`--autodl`): the
+         *     Library is the home of every model file.
+         *
          *     `llama_cpp` drives upstream `llama-server` and loads GGUF.
          *     `vllm` drives upstream `vllm serve` and loads safetensors.
          *     `mlx` drives upstream `mlx_lm.server` and loads MLX-format
@@ -10173,7 +10219,7 @@ export interface components {
          *     are written for.
          * @enum {string}
          */
-        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata";
+        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata" | "sd_cpp";
         /**
          * @description On-disk format of a model. A dimension of the data model rather
          *     than an assumption (locked 2026-09-08), and the differences are
@@ -10219,6 +10265,22 @@ export interface components {
          * @enum {string}
          */
         ModelFormat: "gguf" | "safetensors" | "kev_checkpoint" | "prepared";
+        /**
+         * @description What a model does, for eligibility (row 67a). A model meets an
+         *     engine's requirement only when the tasks agree, so vLLM does not
+         *     claim a diffusion safetensors and llama.cpp does not claim a
+         *     diffusion GGUF. Absent means `text`, on a model, a candidate and a
+         *     requirement alike, so every model and engine from before row 67a
+         *     keeps its answer. Room is left for `text_to_speech` and
+         *     `speech_to_text` (row 67b).
+         *
+         *     * `text` — a language model: chat, completion, embeddings,
+         *       reranking, decisions.
+         *     * `image_generation` — a diffusion model that makes images from a
+         *       prompt (and edits them, where its engine says so).
+         * @enum {string}
+         */
+        ModelTask: "text" | "image_generation";
         /**
          * @description The one marker the library reads that decides an engine: a
          *     safetensors folder whose `config.json` carries MLX's
@@ -10324,6 +10386,13 @@ export interface components {
          */
         ModelRequirement: {
             format: components["schemas"]["ModelFormat"];
+            /**
+             * @description The model's task must be this one (row 67a). Unlike the other
+             *     fields, absent means `text`, not any: an engine from before
+             *     image models loads language models only, and must not claim a
+             *     diffusion file of a format it reads.
+             */
+            task?: components["schemas"]["ModelTask"];
             /**
              * @description The model's `architecture` must be one of these: GGUF's
              *     `general.architecture`, or a safetensors folder's
@@ -10462,9 +10531,20 @@ export interface components {
          *     * `engine_table`: the engine's own table of what each model it runs
          *       needs, applied to this node by its adapter (`EngineFitModel.table`):
          *       Strata's setup's RAM figures and its low-RAM and RAM-budget modes.
+         *     * `image` (stable-diffusion.cpp, row 67a): the diffusion weights,
+         *       every companion file the model loads (VAE, text encoders, as
+         *       `LibraryModel.sizeBytes` sums them), a compute term that grows
+         *       with width x height x batch, and an overhead allowance, against
+         *       the cards' free memory. The constants are estimates, named in
+         *       the library and marked `approximate`, until a GPU measurement
+         *       replaces them. No context: `FitQuestion.contextLength` is
+         *       ignored and `EngineFit.contextLength` absent. A wrong estimate
+         *       does not become an out-of-memory failure, because the agent
+         *       starts the engine with a memory budget (`--max-vram`) and the
+         *       engine moves what does not fit to system memory.
          * @enum {string}
          */
-        FitModelKind: "spill" | "reserved_share" | "engine_table";
+        FitModelKind: "spill" | "reserved_share" | "engine_table" | "image";
         /**
          * @description Lives here since LS6, because an engine's fit (`EngineFit`) uses it
          *     as well as the library's `Fit`. For a `spill` engine:
@@ -11104,6 +11184,45 @@ export interface components {
              *     of `applied`. Empty unless `requiresRestart` is true.
              */
             pendingRestart?: string[];
+        };
+        /**
+         * @description The file each part of an image model comes from, by the engine's own
+         *     slot id (stable-diffusion.cpp's recipe slot ids: `diffusion_model`,
+         *     `model`, `vae`, `tae`, `llm`, `llm_vision`, `t5xxl`, `clip_l`,
+         *     `clip_g`, `clip_vision`, `high_noise_diffusion_model`, ...). Keys are
+         *     free strings, so a slot a new engine build adds needs no contract
+         *     change. Values are Library paths, spelled as the library spells
+         *     them (`LibraryModel.path`, `ModelFile.path`); a node resolves each
+         *     to its own spelling at every spawn, as it does `modelPath`.
+         *
+         *     On a profile (`ModelProfileSpec.slots`) a slot is the person's
+         *     choice over the automatic one (`ImageModelDetail.slots`); on a
+         *     runtime (`RuntimeSpec.slots`) it is the file the engine is started
+         *     with. A slot absent from both is not passed. An empty string is
+         *     not allowed: to drop an automatic file, choose another.
+         */
+        ImageSlotFiles: {
+            [key: string]: string;
+        };
+        /**
+         * @description One LoRA in an ordered stack (row 67a, Troy 2026-12-08: several at
+         *     once, each with its own weight). The same shape on a profile
+         *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
+         *     composing one into the other is a copy.
+         */
+        LoraStackEntry: {
+            /**
+             * @description The LoRA file, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora`). A node resolves it to its own
+             *     spelling at every spawn.
+             */
+            path: string;
+            /**
+             * @description How strongly it applies, as the engine takes it: 1.0 is full
+             *     strength, 0 is none, and a negative weight is allowed.
+             * @default 1
+             */
+            weight: number;
         };
         /**
          * @description Ordered card ordinals from this node's ComputeDevice inventory;

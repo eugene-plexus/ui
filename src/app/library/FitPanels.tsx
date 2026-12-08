@@ -215,7 +215,12 @@ export function FitPanel({
       try {
         const share = fitModel.kind === "reserved_share" ? fitModel.gpuMemoryUtilization : null;
         const params = new URLSearchParams(
-          share != null ? shareFitQuery(budget, share) : fitQuery(budget),
+          share != null
+            ? shareFitQuery(budget, share)
+            : fitModel.kind === "image"
+              ? // Row 67a: an image engine's fit is about one image, not a context.
+                { ...fitQuery(budget), fitModel: "image" }
+              : fitQuery(budget),
         ).toString();
         const answer = await api.get<ModelFit>(
           "library",
@@ -252,6 +257,8 @@ export function FitPanel({
   // is about a SECOND copy, and it is labelled as that rather than
   // dressed up as a verdict on the model.
   const resident = running !== null && !running.stopped;
+  // Row 67a: an image model's fit is about one image, not a context.
+  const image = fit.fit.model === "image";
   const tone = resident
     ? "status-success"
     : verdict === "fits"
@@ -309,7 +316,7 @@ export function FitPanel({
           {open ? "hide the numbers" : "show the numbers"}
         </button>
       </div>
-      {!resident && <PlannedContextNote className="mt-0.5" />}
+      {!resident && !image && <PlannedContextNote className="mt-0.5" />}
       {resident && (
         <p className="mt-0.5">
           This machine already holds it, so the memory reading below is what is left{" "}
@@ -319,7 +326,12 @@ export function FitPanel({
       <p className="mt-0.5">
         {resident && <>A second copy would need </>}
         {formatMemory(fit.fit.requiredBytes)}
-        {resident ? " " : " needed "}at {fit.fit.contextLength.toLocaleString()} tokens of context.
+        {resident ? " " : " needed "}
+        {image || fit.fit.contextLength == null ? (
+          <>to make one 1024×1024 image.</>
+        ) : (
+          <>at {fit.fit.contextLength.toLocaleString()} tokens of context.</>
+        )}
         {fit.maxContextLength != null && (
           <>
             {" "}

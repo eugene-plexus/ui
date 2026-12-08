@@ -42,6 +42,8 @@ import type {
 } from "@/lib/types";
 
 import { EngineFitNote, FitPanel, OllamaNote, RunningPanel } from "./FitPanels";
+import { ImagePartsFacts } from "@/components/ImageParts";
+
 import { Facts } from "./ModelFacts";
 import { buttonClass, engineName, relativeAge } from "./shared";
 
@@ -248,6 +250,7 @@ export function ModelDetail({
       )}
 
       <Facts model={model} profiles={modelProfiles} />
+      <ImagePartsFacts model={model} />
 
       {model.status === "present" && model.format === "prepared" && (
         // The Library does not read an engine's prepared files, and
@@ -268,7 +271,9 @@ export function ModelDetail({
         model.format !== "prepared" &&
         enginesKnown &&
         verdicts &&
-        (fitEngineModel?.kind === "spill" || fitEngineModel?.kind === "reserved_share" ? (
+        (fitEngineModel?.kind === "spill" ||
+        fitEngineModel?.kind === "reserved_share" ||
+        fitEngineModel?.kind === "image" ? (
           <FitPanel
             model={model}
             running={running}

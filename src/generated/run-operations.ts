@@ -356,6 +356,35 @@ export interface components {
             leaseUntil: number;
         };
         /**
+         * ComponentDetail
+         * @description A single-file part of an image model (row 67a), on an item whose
+         *     `kind` is `component`.
+         */
+        ComponentDetail: {
+            role: components["schemas"]["ComponentRole"];
+            /**
+             * Slot
+             * @description The slot it most likely fills, from its tensors: `vae`, `tae`,
+             *     `clip_l`, `clip_g`, `t5xxl`, `llm`. A guess the person can
+             *     override by choosing it for another slot.
+             */
+            slot?: string | null;
+            /**
+             * Family
+             * @description What its tensors show it belongs to, when they show it (`t5`, `clip_l`, `clip_g`, `sdxl`).
+             */
+            family?: string | null;
+        };
+        /**
+         * ComponentRole
+         * @description Which part of an image model a file is (row 67a), read off its
+         *     tensors. `diffusion` is the denoising network (UNet or diffusion
+         *     transformer), `vae` turns latents into pixels (a TAE too), and
+         *     `text_encoder` reads the prompt.
+         * @enum {string}
+         */
+        ComponentRole: "diffusion" | "vae" | "text_encoder";
+        /**
          * Download
          * @description One transfer job over N files. Records persist after they finish;
          *     `DELETE` forgets one.
@@ -634,6 +663,17 @@ export interface components {
          *     posture Eugene wants: the gateway is the authenticated front
          *     door.
          *
+         *     `sd_cpp` ("stable-diffusion.cpp", row 67a) drives upstream
+         *     `sd-server` and loads image models: a GGUF or a single-file
+         *     safetensors whose task is `image_generation`, with its companion
+         *     files (VAE, text encoders) named one by one on the command line
+         *     (`RuntimeSpec.slots`) and LoRAs applied per request
+         *     (`RuntimeSpec.loras`). Like vLLM it loads before it binds its
+         *     port, so alive-and-refusing is `loading`. It runs one generation
+         *     at a time. Eugene never points it at a Library folder to scan
+         *     (`--model-dir`) and never lets it download (`--autodl`): the
+         *     Library is the home of every model file.
+         *
          *     `llama_cpp` drives upstream `llama-server` and loads GGUF.
          *     `vllm` drives upstream `vllm serve` and loads safetensors.
          *     `mlx` drives upstream `mlx_lm.server` and loads MLX-format
@@ -667,7 +707,7 @@ export interface components {
          *     are written for.
          * @enum {string}
          */
-        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata";
+        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata" | "sd_cpp";
         /**
          * GgufDetail
          * @description GGUF-specific metadata, read from the file's KV block. Present
@@ -814,6 +854,116 @@ export interface components {
             /** Detail */
             detail?: components["schemas"]["ValidationError"][];
         };
+        /**
+         * ImageModelDetail
+         * @description An image model's own facts (row 67a), read off its files. Present
+         *     when `task` is `image_generation`.
+         */
+        ImageModelDetail: {
+            layout: components["schemas"]["ImageModelLayout"];
+            /**
+             * Family
+             * @description The family the file declares or its tensors show: a GGUF's
+             *     `general.architecture` (`flux`, `sd3`, `qwen_image`, ...), or
+             *     what the tensor names show for a safetensors (`sd1`, `sdxl`,
+             *     `flux`, ...). Free-form, never checked against a list: an
+             *     engine decides what it runs when it loads.
+             */
+            family?: string | null;
+            /**
+             * Slots
+             * @description Every slot the model's files show, with its automatic file:
+             *     the model's own weights first. A `checkpoint` lists `model`
+             *     alone.
+             */
+            slots: components["schemas"]["ImageSlot"][];
+            /**
+             * Missing
+             * @description The ids of required slots no file fills, so the console says
+             *     what to add before a launch fails. Empty: nothing known to be
+             *     missing.
+             */
+            missing?: string[] | null;
+            /**
+             * Enginenote
+             * @description Why no engine here runs this layout, when that is known: a
+             *     diffusers folder that stable-diffusion.cpp does not load as a
+             *     folder.
+             */
+            engineNote?: string | null;
+        };
+        /**
+         * ImageModelLayout
+         * @description How an image model's files are laid out (row 67a), which decides how
+         *     an engine is given them.
+         *
+         *     * `checkpoint` — one file that holds everything: the diffusion
+         *       network, its VAE and its text encoders (a Stable Diffusion 1.x or
+         *       SDXL checkpoint). Started with the file alone (slot `model`).
+         *     * `diffusion` — the diffusion network alone (a FLUX, Z-Image or
+         *       Qwen-Image transformer, or a UNet without its VAE and encoders).
+         *       It needs companion files in other slots (`ImageModelDetail.slots`).
+         *     * `diffusers` — a diffusers folder (`model_index.json` with one
+         *       subfolder per part). One model, never one per subfolder.
+         * @enum {string}
+         */
+        ImageModelLayout: "checkpoint" | "diffusion" | "diffusers";
+        /**
+         * ImageSlot
+         * @description One part of an image model and the file that fills it by default
+         *     (row 67a). The default needs no choice from the person; each slot
+         *     is still theirs to change on a profile (`ModelProfileSpec.slots`).
+         */
+        ImageSlot: {
+            /**
+             * Id
+             * @description The engine's slot id (`ImageSlotFiles` keys).
+             */
+            id: string;
+            kind: components["schemas"]["ComponentRole"];
+            /**
+             * Required
+             * @description The model cannot start without this slot filled. Known from the
+             *     model's own files (a diffusion network alone always needs a VAE
+             *     and at least one text encoder). Which text encoder an
+             *     architecture needs is the engine's knowledge: when nothing says,
+             *     the engine names what is missing when it loads.
+             * @default false
+             */
+            required: boolean | null;
+            /**
+             * Path
+             * @description The automatic file, as the library spells it. Absent when `source` is `bundled` or `none`.
+             */
+            path?: string | null;
+            /**
+             * Modelid
+             * @description The library item this file is, when it is one (a text encoder that is also a chat model, a component).
+             */
+            modelId?: string | null;
+            source: components["schemas"]["ImageSlotSource"];
+            /**
+             * Need
+             * @description When the slot is empty and required: what to add, in words
+             *     ("Add a VAE for this model"). A failure that names its cause.
+             */
+            need?: string | null;
+        };
+        /** ImageSlotFiles1 */
+        ImageSlotFiles1: string;
+        /**
+         * ImageSlotSource
+         * @description Where an image model's slot file came from (row 67a).
+         *
+         *     * `bundled` — inside the model's own file (a checkpoint's VAE).
+         *     * `same_folder` — a companion file found beside the model, of the
+         *       kind the slot takes. The automatic choice.
+         *     * `profile` — the person chose it on a profile (shown on the
+         *       profile, not here).
+         *     * `none` — nothing found. `ImageSlot.need` says what to add.
+         * @enum {string}
+         */
+        ImageSlotSource: "bundled" | "same_folder" | "profile" | "none";
         /** Intent */
         Intent: {
             /** Node */
@@ -858,6 +1008,27 @@ export interface components {
             revision?: string | null;
         };
         /**
+         * LibraryItemKind
+         * @description What a library item is (row 67a). Absent: `model`, as every item
+         *     was before.
+         *
+         *     * `model` — something an engine runs: `LibraryModel.task` says what
+         *       it does.
+         *     * `lora` — a LoRA (low-rank adapter): weights applied on top of a
+         *       base model, never run alone (`LoraDetail`). An image model's
+         *       LoRAs are applied from a profile's stack
+         *       (`ModelProfileSpec.loras`). The same kind is meant for a language
+         *       model's adapters (row 61): a GGUF with `general.type` `adapter`
+         *       and a safetensors adapter folder, listed under their base.
+         *     * `component` — one part of an image model that is not a model by
+         *       itself: a single-file VAE or text encoder (`ComponentDetail`).
+         *       It fills a slot of an image model (`ImageSlotFiles`). A text
+         *       encoder that is also a language model (a Qwen 3 GGUF) stays a
+         *       `model` and can fill a slot too.
+         * @enum {string}
+         */
+        LibraryItemKind: "model" | "lora" | "component";
+        /**
          * LibraryModel
          * @description One launchable model on this host.
          *
@@ -897,7 +1068,9 @@ export interface components {
              *     a handle.
              *
              *     A `.gguf` file for GGUF (the **first** shard when split), a
-             *     directory for safetensors, the provenance file
+             *     directory for safetensors (or one `.safetensors` file for an
+             *     image model, a component or a LoRA that is a single file, row
+             *     67a), the provenance file
              *     (`<name>.eugene-prepared.json`) for `prepared`. This is what
              *     goes on a runtime's `modelPath`.
              *
@@ -999,6 +1172,15 @@ export interface components {
              */
             sizeLabel?: string | null;
             capabilities?: components["schemas"]["ModelCapabilities"] | null;
+            kind?: components["schemas"]["LibraryItemKind"] | null;
+            /**
+             * @description What the model does, for eligibility (row 67a). Absent: `text`.
+             *     Only a `kind` `model` item has one.
+             */
+            task?: components["schemas"]["ModelTask"] | null;
+            image?: components["schemas"]["ImageModelDetail"] | null;
+            lora?: components["schemas"]["LoraDetail"] | null;
+            component?: components["schemas"]["ComponentDetail"] | null;
             /**
              * Files
              * @description Every file that belongs to this model, with its role. This
@@ -1075,6 +1257,65 @@ export interface components {
              *     explain is the worst of the three states.
              */
             error?: string | null;
+        };
+        /**
+         * LoraDetail
+         * @description A LoRA's facts (row 67a), on an item whose `kind` is `lora`. Written
+         *     to serve a language model's adapters too (row 61).
+         */
+        LoraDetail: {
+            /** @description What the base model does. Absent when the file does not show it. */
+            task?: components["schemas"]["ModelTask"] | null;
+            /**
+             * Basefamily
+             * @description The family of base model it was trained on ("sdxl", "sd1",
+             *     "flux"), shown as "SDXL LoRA". A family that looks wrong for a
+             *     model is a warning, never a block: the engine decides when it
+             *     loads, and its message is shown.
+             */
+            baseFamily?: string | null;
+            familySource?: components["schemas"]["LoraFamilySource"] | null;
+            /**
+             * Basemodel
+             * @description The base model's name as the file's metadata gives it, when it gives one.
+             */
+            baseModel?: string | null;
+            /**
+             * Rank
+             * @description The adapter's rank, from its tensor shapes.
+             */
+            rank?: number | null;
+        };
+        /**
+         * LoraFamilySource
+         * @description Where `LoraDetail.baseFamily` was read: the file's own metadata
+         *     (kohya's `ss_base_model_version`, `modelspec.architecture`, a
+         *     GGUF's `general.architecture`), or the shape of its tensors.
+         * @enum {string}
+         */
+        LoraFamilySource: "metadata" | "tensors";
+        /**
+         * LoraStackEntry
+         * @description One LoRA in an ordered stack (row 67a, Troy 2026-12-08: several at
+         *     once, each with its own weight). The same shape on a profile
+         *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
+         *     composing one into the other is a copy.
+         */
+        LoraStackEntry: {
+            /**
+             * Path
+             * @description The LoRA file, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora`). A node resolves it to its own
+             *     spelling at every spawn.
+             */
+            path: string;
+            /**
+             * Weight
+             * @description How strongly it applies, as the engine takes it: 1.0 is full
+             *     strength, 0 is none, and a negative weight is allowed.
+             * @default 1
+             */
+            weight: number | null;
         };
         /**
          * Method
@@ -1188,6 +1429,17 @@ export interface components {
              *     True for a `kev_checkpoint`.
              */
             decision?: boolean | null;
+            /**
+             * Imagegeneration
+             * @description An image model (row 67a): diffusion weights that make images
+             *     from a prompt (`task` `image_generation`). `chat` is false
+             *     whenever this is true. Read off the file itself, never off a
+             *     list of known architectures: a GGUF whose tensors are diffusion
+             *     blocks rather than a language model's, a single-file
+             *     safetensors holding a UNet or a diffusion transformer, or a
+             *     diffusers folder (`model_index.json`).
+             */
+            imageGeneration?: boolean | null;
         };
         /**
          * ModelFile
@@ -1202,6 +1454,14 @@ export interface components {
             role: components["schemas"]["ModelFileRole"];
             /** Sizebytes */
             sizeBytes?: number | null;
+            /**
+             * Slot
+             * @description For a `vae` or `text_encoder` file, and for an image model's
+             *     `weights`: the engine slot it fills (`ImageSlotFiles` keys:
+             *     `diffusion_model`, `model`, `vae`, `tae`, `llm`, `t5xxl`,
+             *     `clip_l`, `clip_g`, ...).
+             */
+            slot?: string | null;
         };
         /**
          * ModelFileRole
@@ -1218,9 +1478,17 @@ export interface components {
          *     * `config` / `tokenizer` / `index` — safetensors sidecars.
          *     * `other` — present in the model's directory, counted in
          *       `sizeBytes`, not classified.
+         *     * `vae` / `text_encoder` — an image model's companion (row 67a): a
+         *       VAE (or TAE) that turns latents into pixels, or a text encoder
+         *       (CLIP, T5, or a language model such as Qwen 3) that reads the
+         *       prompt. `ModelFile.slot` says which slot of the engine it fills.
+         *       Like a projector it is listed with the model it serves, so a
+         *       delete keeps it while another model or profile names it. The
+         *       same file may also be a library item of its own (a text-encoder
+         *       GGUF is a chat model too).
          * @enum {string}
          */
-        ModelFileRole: "weights" | "shard" | "projector" | "draft" | "config" | "tokenizer" | "index" | "other";
+        ModelFileRole: "weights" | "shard" | "projector" | "draft" | "config" | "tokenizer" | "index" | "other" | "vae" | "text_encoder";
         /**
          * ModelFormat
          * @description On-disk format of a model. A dimension of the data model rather
@@ -1313,6 +1581,12 @@ export interface components {
             env?: {
                 [key: string]: string;
             } | null;
+            /** Slots */
+            slots?: {
+                [key: string]: components["schemas"]["ImageSlotFiles1"];
+            } | null;
+            /** Loras */
+            loras?: components["schemas"]["LoraStackEntry"][] | null;
             /** Notes */
             notes?: string | null;
             /** @description The settings builder's record, when it wrote this profile. Kept by a replace that omits it. */
@@ -1339,6 +1613,23 @@ export interface components {
          * @enum {string}
          */
         ModelStatus: "present" | "missing" | "unreadable";
+        /**
+         * ModelTask
+         * @description What a model does, for eligibility (row 67a). A model meets an
+         *     engine's requirement only when the tasks agree, so vLLM does not
+         *     claim a diffusion safetensors and llama.cpp does not claim a
+         *     diffusion GGUF. Absent means `text`, on a model, a candidate and a
+         *     requirement alike, so every model and engine from before row 67a
+         *     keeps its answer. Room is left for `text_to_speech` and
+         *     `speech_to_text` (row 67b).
+         *
+         *     * `text` — a language model: chat, completion, embeddings,
+         *       reranking, decisions.
+         *     * `image_generation` — a diffusion model that makes images from a
+         *       prompt (and edits them, where its engine says so).
+         * @enum {string}
+         */
+        ModelTask: "text" | "image_generation";
         /**
          * OllamaDetail
          * @description A model read from an Ollama store (CX9): which of Ollama's names

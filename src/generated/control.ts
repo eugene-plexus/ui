@@ -6999,6 +6999,17 @@ export interface components {
          *     posture Eugene wants: the gateway is the authenticated front
          *     door.
          *
+         *     `sd_cpp` ("stable-diffusion.cpp", row 67a) drives upstream
+         *     `sd-server` and loads image models: a GGUF or a single-file
+         *     safetensors whose task is `image_generation`, with its companion
+         *     files (VAE, text encoders) named one by one on the command line
+         *     (`RuntimeSpec.slots`) and LoRAs applied per request
+         *     (`RuntimeSpec.loras`). Like vLLM it loads before it binds its
+         *     port, so alive-and-refusing is `loading`. It runs one generation
+         *     at a time. Eugene never points it at a Library folder to scan
+         *     (`--model-dir`) and never lets it download (`--autodl`): the
+         *     Library is the home of every model file.
+         *
          *     `llama_cpp` drives upstream `llama-server` and loads GGUF.
          *     `vllm` drives upstream `vllm serve` and loads safetensors.
          *     `mlx` drives upstream `mlx_lm.server` and loads MLX-format
@@ -7032,7 +7043,7 @@ export interface components {
          *     are written for.
          * @enum {string}
          */
-        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata";
+        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata" | "sd_cpp";
         /**
          * @description Issued on successful login. The UI stores `sessionToken` as a
          *     Secure / HttpOnly / SameSite=Strict cookie or in memory; every

@@ -967,6 +967,37 @@ describe("another build of an engine", () => {
     );
   });
 
+  it("says an offer's note beside Install, not behind Setup details (row 67a)", async () => {
+    const note =
+      "stable-diffusion.cpp publishes no CUDA build for Linux; this installs its Vulkan build, which runs on NVIDIA cards too.";
+    handlers.set("GET agent/v1/engines", () => ({
+      status: 200,
+      body: {
+        engines: [
+          {
+            engine: "sd_cpp",
+            available: false,
+            experimental: true,
+            modelFormats: ["gguf", "safetensors"],
+            acquisition: {
+              installable: true,
+              variant: "Linux-Ubuntu-26.04-x86_64-vulkan",
+              reason: note,
+            },
+          },
+        ],
+      },
+    }));
+    render(<InferencePage />);
+    expect(
+      await screen.findByTestId("engine-acquisition-note", {}, { timeout: 5000 }),
+    ).toHaveTextContent(note);
+    expect(
+      screen.getByRole("button", { name: "Install stable-diffusion.cpp", hidden: true }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText("Setup details for stable-diffusion.cpp")).toBeNull();
+  });
+
   it("installs the build chosen, not the default", async () => {
     render(<InferencePage />);
     const choice = await screen.findByTestId("engine-build-choice", {}, { timeout: 5000 });
