@@ -431,7 +431,10 @@ export function EngineManagement({
           const busyInstall = state != null && inFlight(state.state);
           const failed = state?.state === "failed";
           const refused = installErrors[e.engine];
-          const reason = e.acquisition?.reason;
+          // Row 67a: an offer can carry a note (the Vulkan build where no CUDA
+          // build is published); it is said beside Install, not behind it.
+          const note = e.acquisition?.installable ? e.acquisition.reason : null;
+          const reason = note ? null : e.acquisition?.reason;
           const manual = e.acquisition?.manualInstall;
           return (
             <section
@@ -501,6 +504,14 @@ export function EngineManagement({
                   )}
                   {e.acquisition?.installable ? (
                     <>
+                      {note && (
+                        <p
+                          data-testid="engine-acquisition-note"
+                          className="text-xs text-[color:var(--muted)]"
+                        >
+                          {note}
+                        </p>
+                      )}
                       {(e.acquisition.alternatives?.length ?? 0) > 1 && (
                         <label className="block space-y-1 text-xs text-[color:var(--muted)]">
                           <span>Build to install</span>

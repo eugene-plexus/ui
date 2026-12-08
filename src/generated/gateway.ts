@@ -290,6 +290,86 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1beta/models/{model}:embedContent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate one embedding vector in Gemini native form. */
+        post: operations["embedGeminiContentBeta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1beta/models/{model}:batchEmbedContents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a batch of embedding vectors in Gemini native form. */
+        post: operations["batchEmbedGeminiContentsBeta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/{model}:embedContent": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate one embedding vector in Gemini v1 form. */
+        post: operations["embedGeminiContentV1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/models/{model}:batchEmbedContents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate a batch of embedding vectors in Gemini v1 form. */
+        post: operations["batchEmbedGeminiContentsV1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1beta/models": {
         parameters: {
             query?: never;
@@ -3527,8 +3607,8 @@ export interface components {
             thinkingConfig?: components["schemas"]["GeminiThinkingConfig"];
         };
         /**
-         * @description thinkingLevel LOW, MEDIUM, HIGH maps to reasoning_effort low, medium, high (case
-         *     insensitive). thinkingBudget maps 0 to none, 1..1024 to low, 1025..8192 to medium, larger
+         * @description thinkingLevel MINIMAL, LOW, MEDIUM, HIGH maps to reasoning_effort none, low, medium, high
+         *     (case insensitive). thinkingBudget maps 0 to none, 1..1024 to low, 1025..8192 to medium, larger
          *     values to high; -1 leaves the backend default. An exact positive budget is not promised:
          *     thinkingConfig.thinkingBudget is named in ignored-settings when reduced to effort. A level
          *     and budget together are a 400 naming thinkingConfig. includeThoughts controls returning
@@ -3614,6 +3694,27 @@ export interface components {
         GeminiCountTokensResponse: {
             totalTokens: number;
             cachedContentTokenCount?: number;
+        };
+        GeminiContentEmbedding: {
+            values: number[];
+        };
+        GeminiEmbedContentRequest: {
+            model?: string;
+            content: components["schemas"]["GeminiContent"];
+            taskType?: string;
+            task_type?: string;
+            title?: string;
+            outputDimensionality?: number;
+            output_dimensionality?: number;
+        };
+        GeminiEmbedContentResponse: {
+            embedding: components["schemas"]["GeminiContentEmbedding"];
+        };
+        GeminiBatchEmbedContentsRequest: {
+            requests: components["schemas"]["GeminiEmbedContentRequest"][];
+        };
+        GeminiBatchEmbedContentsResponse: {
+            embeddings: components["schemas"]["GeminiContentEmbedding"][];
         };
         GeminiListModelsResponse: {
             models: components["schemas"]["GeminiModel"][];
@@ -8196,9 +8297,15 @@ export interface components {
          *     `x-goog-api-key`; `docs/design/gemini-provider.md`, G1): chat,
          *     embeddings, images, Veo video, speech and transcription, translated
          *     both ways, with each model's capabilities from Google's own listing.
+         *
+         *     `agy_cli` and `gemini_cli` shell out to the Antigravity CLI (`agy`)
+         *     and Gemini CLI (`gemini`) respectively (row 77), locked down to text
+         *     only with tools denied so an operator's Antigravity or Google
+         *     subscription becomes another backend beside `claude_code_cli` and
+         *     `codex_cli`.
          * @enum {string}
          */
-        BackendKind: "anthropic_api" | "openai_api" | "claude_code_cli" | "codex_cli" | "openai_compat_http" | "systemone_http" | "elevenlabs_http" | "gemini_api";
+        BackendKind: "anthropic_api" | "openai_api" | "claude_code_cli" | "codex_cli" | "agy_cli" | "gemini_cli" | "openai_compat_http" | "systemone_http" | "elevenlabs_http" | "gemini_api";
         /**
          * @description OpenAI's speech formats (P3a). `pcm` is 16-bit little-endian mono at
          *     24 kHz with no header, and `wav` is that with one. **Each backend
@@ -9611,6 +9718,150 @@ export interface operations {
             };
             /** @description Backend request timed out; names the observed timeout. */
             504: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiErrorResponse"];
+                };
+            };
+        };
+    };
+    embedGeminiContentBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiEmbedContentRequest"];
+            };
+        };
+        responses: {
+            /** @description One embedding vector. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiEmbedContentResponse"];
+                };
+            };
+            /** @description Unsupported field or malformed embedding request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiErrorResponse"];
+                };
+            };
+        };
+    };
+    batchEmbedGeminiContentsBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiBatchEmbedContentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Embedding vectors in request order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiBatchEmbedContentsResponse"];
+                };
+            };
+            /** @description Unsupported field or malformed batch embedding request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiErrorResponse"];
+                };
+            };
+        };
+    };
+    embedGeminiContentV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiEmbedContentRequest"];
+            };
+        };
+        responses: {
+            /** @description One embedding vector. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiEmbedContentResponse"];
+                };
+            };
+            /** @description Unsupported field or malformed embedding request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiErrorResponse"];
+                };
+            };
+        };
+    };
+    batchEmbedGeminiContentsV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Eugene model id, configured Gemini alias, or unmapped Gemini embedding name (resolves to role:embeddings). */
+                model: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiBatchEmbedContentsRequest"];
+            };
+        };
+        responses: {
+            /** @description Embedding vectors in request order. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiBatchEmbedContentsResponse"];
+                };
+            };
+            /** @description Unsupported field or malformed batch embedding request. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };

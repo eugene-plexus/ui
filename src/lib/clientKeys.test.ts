@@ -130,20 +130,17 @@ describe("recipes", () => {
     }
   });
 
-  it("carries the /v1 suffix everywhere the address appears, except Claude Code", () => {
+  it("carries the /v1 suffix everywhere the address appears, except root-URL doors", () => {
     // §3's failure #6, first half: "The apiBase differs for each tool.
     // Otherwise, getting 404." A snippet that dropped `/v1` would
     // reproduce the most-reported onboarding bug in the field.
     //
-    // **Claude Code is the one exception and it is named rather than
-    // skipped**, because the rule and its exception are the same fact:
-    // the address a client needs is the one that client appends to.
-    // `ANTHROPIC_BASE_URL` is a root and Claude Code appends
-    // `/v1/messages` itself, so a `/v1` here produces `/v1/v1/messages`.
-    // This test caught the new recipe on its first run, which is the
-    // invariant doing its job; weakening it to a blanket skip would
-    // have lost the check for the other seven.
-    const exceptions = new Set(["Claude Code"]);
+    // **Root-URL clients are named explicitly rather than skipped in bulk**,
+    // because the rule and its exceptions are the same fact:
+    // - Claude Code (`ANTHROPIC_BASE_URL`) appends `/v1/messages` itself.
+    // - Gemini CLI (`GOOGLE_GEMINI_BASE_URL`) and Google GenAI SDK (`base_url`)
+    //   append `/v1beta/models/...` themselves (measured in row 58).
+    const exceptions = new Set(["Claude Code", "Gemini CLI", "Google GenAI SDK"]);
     let checked = 0;
     for (const recipe of made) {
       if (exceptions.has(recipe.name)) continue;
@@ -474,6 +471,33 @@ describe("recipes", () => {
         expect(one.note).toContain("contextWindow");
         expect(one.note).toMatch(/not known/);
       }
+    });
+  });
+
+  describe("Gemini CLI and Google GenAI SDK", () => {
+    it("offers a Gemini CLI recipe, strips /v1, and explains role:chat fallback", () => {
+      const one = made.find((r) => r.name === "Gemini CLI")!;
+      expect(one).toBeTruthy();
+      expect(one.where).toBe("Environment variables");
+      expect(one.snippet).toContain("GOOGLE_GEMINI_BASE_URL=http://192.168.1.20:8080\n");
+      expect(one.snippet).not.toContain("GOOGLE_GEMINI_BASE_URL=http://192.168.1.20:8080/v1");
+      expect(one.snippet).toContain(`GEMINI_API_KEY=${STRINGS.key}`);
+      expect(one.snippet).toContain(`GEMINI_MODEL=${STRINGS.model}`);
+      expect(one.note).toContain("role:chat");
+      expect(one.note).toContain("Gemini model names");
+      for (const line of one.snippet.split("\n")) expect(line).toMatch(/^[A-Z_]+=\S+$/);
+    });
+
+    it("offers a Google GenAI SDK recipe without /v1 and safely quotes odd model ids", () => {
+      const one = recipes({ ...STRINGS, model: 'odd"id\\x' }).find(
+        (r) => r.name === "Google GenAI SDK",
+      )!;
+      expect(one).toBeTruthy();
+      expect(one.where).toContain("google-genai");
+      expect(one.snippet).toContain('base_url="http://192.168.1.20:8080"');
+      expect(one.snippet).not.toContain('base_url="http://192.168.1.20:8080/v1');
+      expect(one.snippet).toContain(`api_key=${JSON.stringify(STRINGS.key)}`);
+      expect(one.snippet).toContain(`model=${JSON.stringify('odd"id\\x')}`);
     });
   });
 

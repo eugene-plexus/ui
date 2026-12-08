@@ -143,6 +143,34 @@ export function CredentialFields({
           />
         </Field>
       )}
+      {credentials.includes("agy_cli") && (
+        <Field
+          label="Antigravity CLI path"
+          description="Path to the `agy` program. Leave as “agy” if it is on PATH."
+        >
+          <input
+            type="text"
+            value={backend.agyCliPath}
+            disabled={disabled}
+            onChange={(e) => onChange({ agyCliPath: e.target.value })}
+            className={input}
+          />
+        </Field>
+      )}
+      {credentials.includes("gemini_cli") && (
+        <Field
+          label="Gemini CLI path"
+          description="Path to the `gemini` program. Leave as “gemini” if it is on PATH."
+        >
+          <input
+            type="text"
+            value={backend.geminiCliPath}
+            disabled={disabled}
+            onChange={(e) => onChange({ geminiCliPath: e.target.value })}
+            className={input}
+          />
+        </Field>
+      )}
       {localServer && (
         <>
           {/* The placeholder is the address in effect when the box is

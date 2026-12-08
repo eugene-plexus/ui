@@ -233,6 +233,18 @@ export function anthropicBaseUrl(s: Strings): string {
 }
 
 /**
+ * The origin, with `/v1` or `/v1beta` taken back off.
+ *
+ * Measured against Gemini CLI 0.64.0 and `google-genai` 2.31.0
+ * (`specs/docs/design/gemini-door.md`): both append `/v1beta` (or `/v1`
+ * when `api_version="v1"`) to the base URL themselves, so handing them
+ * `…/v1` produces `/v1/v1beta/...` and a 404.
+ */
+export function geminiBaseUrl(s: Strings): string {
+  return s.baseUrl.replace(/\/v1(?:beta)?\/?$/, "");
+}
+
+/**
  * One recipe per app people actually point at a local endpoint.
  *
  * Chosen from §2's field survey and §3's failure #6 — *"The `apiBase`
@@ -251,9 +263,13 @@ export function anthropicBaseUrl(s: Strings): string {
  * which the gateway serves since the Responses door; there was no
  * recipe, and the audit found the one people would write from Codex's
  * docs misses two lines that matter (`env_key`, `model_context_window`).
+ *
+ * **Gemini CLI follows Codex (row 76).** The gateway serves the Gemini
+ * API door (`/v1beta/models/...` and `/v1/models/...`) since row 58,
+ * with `GOOGLE_GEMINI_BASE_URL` taking the bare origin without `/v1`.
  */
 export function recipes(s: Strings): Recipe[] {
-  return [claudeCode(s), codex(s), ...openAiRecipes(s)];
+  return [claudeCode(s), codex(s), geminiCli(s), ...openAiRecipes(s)];
 }
 
 /**
@@ -359,6 +375,58 @@ function codex(s: Strings): Recipe {
   };
 }
 
+/**
+ * Gemini CLI, measured in row 58 (`specs/docs/design/gemini-door.md`).
+ *
+ * - `GOOGLE_GEMINI_BASE_URL` takes the bare origin (no `/v1` or `/v1beta`):
+ *   Gemini CLI appends `/v1beta/models/...` itself and sends the key in
+ *   `x-goog-api-key`.
+ * - `GEMINI_MODEL` picks the Eugene model id directly; background calls
+ *   that request built-in Gemini names (such as the routing classifier)
+ *   resolve via `geminiModelNames` or fall back to `role:chat`.
+ */
+function geminiCli(s: Strings): Recipe {
+  const lines = [
+    `GOOGLE_GEMINI_BASE_URL=${geminiBaseUrl(s)}`,
+    `GEMINI_API_KEY=${s.key}`,
+    `GEMINI_MODEL=${s.model}`,
+  ];
+  return {
+    name: "Gemini CLI",
+    where: "Environment variables",
+    snippet: lines.join("\n"),
+    note:
+      "No /v1 or /v1beta on the base URL: Gemini CLI adds /v1beta itself. " +
+      "Built-in Gemini model names (such as its routing classifier) fall back to role:chat " +
+      "unless mapped under Settings → Gateway → Gemini model names.",
+  };
+}
+
+/**
+ * Google GenAI Python SDK (`google-genai`), measured with 2.31.0 in row 58
+ * (`specs/docs/design/gemini-door.md` §4).
+ */
+function googleGenAiSdk(s: Strings): Recipe {
+  const snippet = [
+    "from google import genai",
+    "from google.genai import types",
+    "",
+    "client = genai.Client(",
+    `    api_key=${JSON.stringify(s.key)},`,
+    `    http_options=types.HttpOptions(base_url=${JSON.stringify(geminiBaseUrl(s))}),`,
+    ")",
+    `reply = client.models.generate_content(model=${JSON.stringify(s.model)}, contents="Say hello in five words.")`,
+  ].join("\n");
+  return {
+    name: "Google GenAI SDK",
+    where: "Python (google-genai)",
+    snippet,
+    note:
+      "No /v1 or /v1beta on base_url: the SDK adds /v1beta by default " +
+      '(or /v1 when api_version="v1").',
+  };
+}
+
 /** The apps that speak the OpenAI shape, `/v1` and all. */
 function openAiRecipes(s: Strings): Recipe[] {
   return [
@@ -426,6 +494,7 @@ function openAiRecipes(s: Strings): Recipe[] {
       snippet: [`OPENAI_BASE_URL=${s.baseUrl}`, `OPENAI_API_KEY=${s.key}`].join("\n"),
       note: "The Python and JS SDKs, aider and most harnesses read these two.",
     },
+    googleGenAiSdk(s),
     {
       name: "curl",
       where: "A terminal",

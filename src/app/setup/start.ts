@@ -475,6 +475,8 @@ export function buildBackendPatch(b: BackendDraft): Record<string, unknown> {
   if (credentials.includes("api_key")) patch.apiKey = b.apiKey;
   if (credentials.includes("claude_cli")) patch.claudeCodeCliPath = b.claudeCodeCliPath || "claude";
   if (credentials.includes("codex_cli")) patch.codexCliPath = b.codexCliPath || "codex";
+  if (credentials.includes("agy_cli")) patch.agyCliPath = b.agyCliPath || "agy";
+  if (credentials.includes("gemini_cli")) patch.geminiCliPath = b.geminiCliPath || "gemini";
   if (credentials.includes("base_url")) patch.baseUrl = b.baseUrl;
   if (provider?.localServer) {
     // Both optional, and an empty box is left UNSET rather than written

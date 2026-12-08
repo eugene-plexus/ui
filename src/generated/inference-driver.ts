@@ -2439,6 +2439,13 @@ export interface components {
              *     not say: carried, and the answer labelled by its bytes (P2-2).
              */
             outputFormats?: string[] | null;
+            /**
+             * @description A local image model's `size` takes any width and height that are
+             *     multiples of this many pixels (row 67a: stable-diffusion.cpp
+             *     takes multiples of 8, or the model's own larger step). Null or
+             *     absent: the backend checks the size itself.
+             */
+            sizeMultiple?: number | null;
         };
         /**
          * @description Driver self-description, and the gateway's only source of truth
@@ -2855,9 +2862,15 @@ export interface components {
          *     `x-goog-api-key`; `docs/design/gemini-provider.md`, G1): chat,
          *     embeddings, images, Veo video, speech and transcription, translated
          *     both ways, with each model's capabilities from Google's own listing.
+         *
+         *     `agy_cli` and `gemini_cli` shell out to the Antigravity CLI (`agy`)
+         *     and Gemini CLI (`gemini`) respectively (row 77), locked down to text
+         *     only with tools denied so an operator's Antigravity or Google
+         *     subscription becomes another backend beside `claude_code_cli` and
+         *     `codex_cli`.
          * @enum {string}
          */
-        BackendKind: "anthropic_api" | "openai_api" | "claude_code_cli" | "codex_cli" | "openai_compat_http" | "systemone_http" | "elevenlabs_http" | "gemini_api";
+        BackendKind: "anthropic_api" | "openai_api" | "claude_code_cli" | "codex_cli" | "agy_cli" | "gemini_cli" | "openai_compat_http" | "systemone_http" | "elevenlabs_http" | "gemini_api";
         /**
          * @description Error response shape, modeled on RFC 7807 (problem+json). Every
          *     Eugene Plexus component returns this for 4xx / 5xx responses.

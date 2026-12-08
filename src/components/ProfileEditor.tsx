@@ -28,6 +28,7 @@ import {
   type ModeChoice,
 } from "@/lib/searchModels";
 
+import { ImagePartsFields, isImageModel, type LoraEntry } from "./ImageParts";
 import { ProfileBenchmark } from "./ProfileBenchmark";
 import { ProfileBuilder } from "./ProfileBuilder";
 import { RunsAs } from "./RunsAs";
@@ -720,6 +721,12 @@ function ProfileForm({
     ...(!existing && suggestedContext != null ? { contextSize: suggestedContext } : {}),
   }));
   const [extraArgs, setExtraArgs] = useState((existing?.extraArgs ?? []).join(" "));
+  // Row 67a: an image model's own part picks and its LoRA stack, in order.
+  const [slots, setSlots] = useState<Record<string, string>>(() => ({
+    ...(existing?.slots ?? {}),
+  }));
+  const [loras, setLoras] = useState<LoraEntry[]>(() => [...(existing?.loras ?? [])]);
+  const image = isImageModel(model);
   const [env, setEnv] = useState(
     Object.entries(existing?.env ?? {})
       .map(([k, v]) => `${k}=${v}`)
@@ -795,6 +802,9 @@ function ProfileForm({
       ),
       extraArgs: extraArgs.trim() ? extraArgs.trim().split(/\s+/) : [],
       env: parseEnv(env),
+      // Sent whole, as every field is: a PUT that left them out would drop them.
+      slots: Object.keys(slots).length > 0 ? slots : undefined,
+      loras: loras.length > 0 ? loras : undefined,
       notes: notes.trim() || undefined,
     };
     try {
@@ -949,43 +959,57 @@ function ProfileForm({
         </p>
       )}
 
-      <fieldset className="mt-3 space-y-2 text-sm">
-        <legend className="font-medium">Generation defaults</legend>
-        <p className="text-[color:var(--muted)]">
-          When this is the default profile, these values fill any parameter an app omits. Changes
-          apply within the gateway’s profile refresh interval, without restarting the model. Blank
-          fields use enabled author values, then{" "}
-          <Link href="/config?sel=gateway#defaultMaxTokens" className="underline">
-            the gateway&rsquo;s answer defaults
-          </Link>
-          . Each blank field says what applies.
-        </p>
-        <label className="flex items-center gap-2">
-          <input
-            type="checkbox"
-            checked={authorSampling}
-            onChange={(event) => setAuthorSampling(event.target.checked)}
-          />
-          Use the model author&apos;s sampling where this profile sets none
-        </label>
-        {generationFields.map((field) => (
-          <label key={field.key} className="flex flex-col gap-1">
-            <span>{field.label}</span>
+      {image && (
+        <ImagePartsFields
+          model={model}
+          slots={slots}
+          onSlots={setSlots}
+          loras={loras}
+          onLoras={setLoras}
+          disabled={saving}
+        />
+      )}
+
+      {/* An image model takes none of a chat answer's defaults (row 67a). */}
+      {!image && (
+        <fieldset className="mt-3 space-y-2 text-sm">
+          <legend className="font-medium">Generation defaults</legend>
+          <p className="text-[color:var(--muted)]">
+            When this is the default profile, these values fill any parameter an app omits. Changes
+            apply within the gateway’s profile refresh interval, without restarting the model. Blank
+            fields use enabled author values, then{" "}
+            <Link href="/config?sel=gateway#defaultMaxTokens" className="underline">
+              the gateway&rsquo;s answer defaults
+            </Link>
+            . Each blank field says what applies.
+          </p>
+          <label className="flex items-center gap-2">
             <input
-              type="number"
-              min={field.min}
-              max={field.max}
-              step={field.step}
-              value={generation[field.key]}
-              placeholder={fallbackFor(field.key, gatewayDefaults, model, authorSampling)}
-              onChange={(event) =>
-                setGeneration({ ...generation, [field.key]: event.target.value })
-              }
-              className={inputClass}
+              type="checkbox"
+              checked={authorSampling}
+              onChange={(event) => setAuthorSampling(event.target.checked)}
             />
+            Use the model author&apos;s sampling where this profile sets none
           </label>
-        ))}
-      </fieldset>
+          {generationFields.map((field) => (
+            <label key={field.key} className="flex flex-col gap-1">
+              <span>{field.label}</span>
+              <input
+                type="number"
+                min={field.min}
+                max={field.max}
+                step={field.step}
+                value={generation[field.key]}
+                placeholder={fallbackFor(field.key, gatewayDefaults, model, authorSampling)}
+                onChange={(event) =>
+                  setGeneration({ ...generation, [field.key]: event.target.value })
+                }
+                className={inputClass}
+              />
+            </label>
+          ))}
+        </fieldset>
+      )}
 
       <label className="mt-3 flex flex-col gap-1 text-sm">
         <span className="text-[color:var(--muted)]">

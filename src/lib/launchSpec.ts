@@ -53,6 +53,9 @@ export function composeSpec(
     flags: profile.flags ?? undefined,
     extraArgs: profile.extraArgs ?? undefined,
     env: profile.env ?? undefined,
+    // Row 67a: an image model's parts and LoRA stack, composed as the
+    // agent's run worker does (`image_parts`), so Launch and Run agree.
+    ...imageParts(model, profile),
     autoStart: options.autoStart ?? true,
     // Which profile, by id and by the name it has now. The runtime's own
     // name is cut to 60 characters and lost "station" from "Built for
@@ -61,6 +64,31 @@ export function composeSpec(
     // never reads it.
     profile: { id: profile.id, name: profile.name },
   };
+}
+
+/**
+ * An image model's parts and LoRA stack for its runtime (row 67a): the
+ * Library's automatic file for each slot, then the profile's own choices
+ * over it, and the profile's LoRAs in order. Nothing for a language model.
+ * The agent refuses a model that still misses a part, naming it.
+ */
+export function imageParts(
+  model: LibraryModel,
+  profile: Pick<ModelProfile, "slots" | "loras">,
+): Pick<RuntimeCreate, "slots" | "loras"> {
+  const automatic: Record<string, string> = {};
+  for (const slot of model.image?.slots ?? []) {
+    if (slot.id && slot.path) automatic[slot.id] = slot.path;
+  }
+  const chosen: Record<string, string> = {};
+  for (const [id, path] of Object.entries(profile.slots ?? {})) {
+    if (path) chosen[id] = path;
+  }
+  const slots = { ...automatic, ...chosen };
+  const out: Pick<RuntimeCreate, "slots" | "loras"> = {};
+  if (Object.keys(slots).length > 0) out.slots = slots;
+  if (profile.loras && profile.loras.length > 0) out.loras = profile.loras.map((l) => ({ ...l }));
+  return out;
 }
 
 /**

@@ -77,7 +77,15 @@ export function FitBadge({
 }) {
   const [open, setOpen] = useState(false);
   const word = verdictWord(fit);
-  const label = withContext ? `${word} at ${contextLabel(fit.contextLength)}` : word;
+  // An image model's fit has no context (row 67a): the bare word.
+  const label =
+    withContext && fit.contextLength != null
+      ? `${word} at ${contextLabel(fit.contextLength)}`
+      : word;
+  const needs =
+    fit.contextLength != null
+      ? `Needs ${formatBytes(fit.requiredBytes)} at ${fit.contextLength.toLocaleString()} tokens.`
+      : `Needs ${formatBytes(fit.requiredBytes)}.`;
 
   if (compact) {
     return (
@@ -85,7 +93,7 @@ export function FitBadge({
         data-testid="fit-badge"
         className={`${VERDICT_CLASS[fit.verdict]} font-ui badge rounded-[var(--radius)] border px-1.5 py-0.5 text-[0.625rem] tracking-wide uppercase`}
         data-offload={fit.offload ?? undefined}
-        title={`${verdictMeaning(fit)} Needs ${formatBytes(fit.requiredBytes)} at ${fit.contextLength.toLocaleString()} tokens.`}
+        title={`${verdictMeaning(fit)} ${needs}`}
       >
         {label}
       </span>
@@ -130,17 +138,7 @@ export function FitBreakdown({
 }) {
   const where = withPlacement ? placementSentence(fit) : null;
   const longest = fit.offload === "experts" ? expertsContextSentence(expertsContext) : null;
-  const rows: [string, string][] = [
-    ["weights", formatBytes(fit.weightsBytes)],
-    [
-      fit.attentionLayers
-        ? `KV cache (${fit.contextLength.toLocaleString()} tokens, ${fit.attentionLayers} attention layers, ${fit.kvCacheType ?? "f16"})`
-        : `KV cache (${fit.contextLength.toLocaleString()} tokens)`,
-      formatBytes(fit.kvCacheBytes),
-    ],
-    ["compute buffers and context", formatBytes(fit.overheadBytes)],
-    ["total needed", formatBytes(fit.requiredBytes)],
-  ];
+  const rows: [string, string][] = fit.model === "image" ? imageRows(fit) : textRows(fit);
 
   return (
     <div className="space-y-2 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--panel-soft)] px-3 py-2 text-sm">
@@ -172,6 +170,11 @@ export function FitBreakdown({
       <p className="text-[color:var(--muted)]">
         {fit.basis === "metadata" ? (
           <>Computed from this model&rsquo;s own declared shape.</>
+        ) : fit.model === "image" ? (
+          <>
+            <span className="text-status-warn">Estimated.</span> The memory an image takes is
+            estimated from its size until it is measured.
+          </>
         ) : (
           <>
             <span className="text-status-warn">Estimated.</span> The model lacks the layer and
@@ -190,6 +193,32 @@ export function FitBreakdown({
       )}
     </div>
   );
+}
+
+/** A language model's terms: the weights, the KV cache at its context, the rest. */
+function textRows(fit: Fit): [string, string][] {
+  const tokens = (fit.contextLength ?? 0).toLocaleString();
+  return [
+    ["weights", formatBytes(fit.weightsBytes)],
+    [
+      fit.attentionLayers
+        ? `KV cache (${tokens} tokens, ${fit.attentionLayers} attention layers, ${fit.kvCacheType ?? "f16"})`
+        : `KV cache (${tokens} tokens)`,
+      formatBytes(fit.kvCacheBytes),
+    ],
+    ["compute buffers and context", formatBytes(fit.overheadBytes)],
+    ["total needed", formatBytes(fit.requiredBytes)],
+  ];
+}
+
+/** An image model's terms (row 67a): its files with their parts, then what
+ * making the image and the engine take. No KV cache and no context. */
+function imageRows(fit: Fit): [string, string][] {
+  return [
+    ["model files, VAE and text encoders", formatBytes(fit.weightsBytes)],
+    ["making the image and engine buffers", formatBytes(fit.overheadBytes)],
+    ["total needed", formatBytes(fit.requiredBytes)],
+  ];
 }
 
 /**

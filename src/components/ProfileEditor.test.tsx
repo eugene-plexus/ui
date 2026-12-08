@@ -587,3 +587,53 @@ it("labels the builder's fields while editing, and keeps its record on save", as
   expect(writes[0]).not.toHaveProperty("builtBy");
   expect(writes[0]).toMatchObject({ flags: { contextSize: 16384, cacheType: "q8_0" } });
 });
+
+describe("an image model's settings profile (row 67a)", () => {
+  it("keeps its parts and LoRA stack on save, and asks for no chat defaults", async () => {
+    clearConfigTrios();
+    const writes: Record<string, unknown>[] = [];
+    const profile = {
+      id: "p",
+      name: "default",
+      engine: "sd_cpp",
+      default: true,
+      slots: { t5xxl: "/models/enc/t5xxl_fp16.safetensors" },
+      loras: [
+        { path: "/models/loras/style.safetensors", weight: 0.8 },
+        { path: "/models/loras/detail.safetensors", weight: 0.4 },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          writes.push(JSON.parse(String(init.body)));
+          return Response.json({ ...profile, ...writes.at(-1) });
+        }
+        if (url.endsWith("/gateway/v1/config")) return Response.json({});
+        if (url.endsWith("/schema")) return Response.json({ fields: [] });
+        if (url.includes("/library/v1/models?")) return Response.json({ models: [] });
+        return Response.json({ profiles: [profile] });
+      }),
+    );
+    render(
+      <ProfileEditor
+        model={{
+          ...model,
+          name: "flux1-dev",
+          task: "image_generation",
+          image: { layout: "diffusion", slots: [] },
+        }}
+        engines={[]}
+        node={null}
+        onChanged={() => {}}
+      />,
+    );
+    fireEvent.click(await screen.findByRole("button", { name: "edit" }));
+    expect(screen.getByTestId("lora-stack")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Temperature")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ slots: profile.slots, loras: profile.loras });
+  });
+});

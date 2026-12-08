@@ -135,6 +135,7 @@ const ENGINE_LABEL: Record<string, string> = {
   mlx: "MLX",
   kev: "Kev",
   strata: "Strata",
+  sd_cpp: "stable-diffusion.cpp",
 };
 
 export function engineLabel(engine: string): string {
