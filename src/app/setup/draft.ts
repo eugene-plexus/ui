@@ -91,6 +91,8 @@ export interface BackendDraft {
   baseUrl: string;
   claudeCodeCliPath: string;
   codexCliPath: string;
+  agyCliPath: string;
+  geminiCliPath: string;
   modelId: string;
 }
 
@@ -101,6 +103,8 @@ export function blankBackend(): BackendDraft {
     baseUrl: "",
     claudeCodeCliPath: "claude",
     codexCliPath: "codex",
+    agyCliPath: "agy",
+    geminiCliPath: "gemini",
     modelId: "",
   };
 }

@@ -34,7 +34,13 @@ export interface AgentConfigDocument extends Record<string, unknown> {
  * extra fields, move to fetching the schema from a wizard-spawned
  * driver instead.
  */
-export type WizardCredential = "claude_cli" | "codex_cli" | "api_key" | "base_url";
+export type WizardCredential =
+  | "claude_cli"
+  | "codex_cli"
+  | "agy_cli"
+  | "gemini_cli"
+  | "api_key"
+  | "base_url";
 
 /**
  * A server the person runs themselves, usually on this machine: its
@@ -91,6 +97,16 @@ export const WIZARD_PROVIDERS: WizardProvider[] = [
     key: "chatgpt_subscription",
     label: "ChatGPT (subscription via Codex CLI)",
     credentials: ["codex_cli"],
+  },
+  {
+    key: "antigravity_subscription",
+    label: "Antigravity (subscription via agy CLI)",
+    credentials: ["agy_cli"],
+  },
+  {
+    key: "gemini_cli_subscription",
+    label: "Gemini (subscription via Gemini CLI)",
+    credentials: ["gemini_cli"],
   },
   { key: "openai", label: "OpenAI API", credentials: ["api_key"] },
   { key: "xai", label: "xAI (Grok)", credentials: ["api_key"] },

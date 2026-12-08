@@ -2252,6 +2252,16 @@ export interface components {
              */
             expertBytes?: number | null;
             /**
+             * @description Bytes of tensors llama.cpp reads lazily from a host memory
+             *     mapping in its default `LLAMA_LAZY_MODE_AUTO` mode rather than
+             *     loading into graphics memory — `per_layer_token_embd.weight`
+             *     when larger than 4 GiB (Qwen 4 PLE, Gemma 4 PLE, DeepSeek V4.1
+             *     and HY-V4-Flash Engram tables; `src/llama-model-loader.cpp`
+             *     `lazy_read::add`). 0 when the model has none. Null when the
+             *     tensor table was not read.
+             */
+            lazyBytes?: number | null;
+            /**
              * @description Absolute path to the vision projector found beside this
              *     model, if any. Becomes `--mmproj` on the launch line.
              *     llama-server can also find it unaided, but it is reported
@@ -4068,9 +4078,11 @@ export interface components {
             /** @description `weightsBytes + kvCacheBytes + overheadBytes`. */
             requiredBytes: number;
             /**
-             * @description Summed over the candidate's files, shards included. For an
-             *     on-disk GGUF, excludes a separate vision projector whose size
-             *     is known: guidance covers loading the main model. Unknown
+             * @description Summed over the candidate's files, shards included, less any
+             *     `lazyBytes` that llama.cpp keeps memory-mapped on disk rather
+             *     than loading into graphics memory. For an on-disk GGUF, also
+             *     excludes a separate vision projector and draft companions whose
+             *     sizes are known: guidance covers loading the main model. Unknown
              *     projector sizes retain the conservative disk total.
              */
             weightsBytes?: number;
@@ -4116,6 +4128,13 @@ export interface components {
             budget?: components["schemas"]["MemoryBudget"];
             /** @description The part of `weightsBytes` that is MoE expert tensors; null when unknown, 0 for a dense model. */
             expertBytes?: number | null;
+            /**
+             * @description Bytes excluded from `weightsBytes` because llama.cpp keeps them
+             *     lazily memory-mapped on disk (`per_layer_token_embd.weight` over
+             *     4 GiB) rather than loading them into graphics memory. 0 when none;
+             *     null when the tensor table was not read.
+             */
+            lazyBytes?: number | null;
             /** @description Null for `fits`, `no` and `unknown`, and when expert sizes are not known. */
             offload?: components["schemas"]["FitOffload"] | null;
             /**
@@ -4953,6 +4972,17 @@ export interface components {
              *     memory (`docs/design/moe-aware-fit.md` §0).
              */
             expertBytes?: number | null;
+            /**
+             * Lazybytes
+             * @description Bytes of tensors llama.cpp reads lazily from a host memory
+             *     mapping in its default `LLAMA_LAZY_MODE_AUTO` mode rather than
+             *     loading into graphics memory — `per_layer_token_embd.weight`
+             *     when larger than 4 GiB (Qwen 4 PLE, Gemma 4 PLE, DeepSeek V4.1
+             *     and HY-V4-Flash Engram tables; `src/llama-model-loader.cpp`
+             *     `lazy_read::add`). 0 when the model has none. Null when the
+             *     tensor table was not read.
+             */
+            lazyBytes?: number | null;
             /**
              * Projectorpath
              * @description Absolute path to the vision projector found beside this
