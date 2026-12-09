@@ -985,6 +985,48 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1/catalogue/companions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * The parts an image model needs before a download, and where to get each.
+         * @description Row 67a-2. For one image-model candidate of a hub repo, every part
+         *     it needs (VAE, text encoders) and an offer for each, so one click
+         *     downloads the whole set. The parts are the engine's recipe slots
+         *     when a recipe names the repo (`engines[].recipes`, linked by the
+         *     repo's `base_model` or its own id); with no recipe, what the
+         *     model's own files show (a diffusion network alone needs a VAE and a
+         *     text encoder). The offers for each part come in this order:
+         *
+         *     1. **library**: a file the Library already holds, the same file
+         *        (by name and size) as one of the offers below;
+         *     2. **same_repo**: a part in the model's own repo;
+         *     3. **publisher_repo**: a part in the publisher's repo (the card's
+         *        `base_model`, or the recipe's `modelUrl`);
+         *     4. **hub_search**: a hub search for the part's kind (the recipe's
+         *        words for it, and the size of the publisher's own encoder when
+         *        it is known), smallest that fits first.
+         *
+         *     Library files of the part's kind that match no offer are listed
+         *     last, never chosen by themselves. `chosen` is the first offer,
+         *     unless `choose` names another. A required part with no offer says
+         *     what to add (`need`). Nothing is checked against a list of ours:
+         *     the engine checks the files when it loads, and its message is
+         *     shown.
+         */
+        post: operations["planCatalogueCompanions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/v1/catalogue/model": {
         parameters: {
             query?: never;
@@ -1728,7 +1770,7 @@ export interface components {
              * @description What the model does, for eligibility (row 67a). Absent: `text`.
              *     Only a `kind` `model` item has one.
              */
-            task?: components["schemas"]["ModelTask"];
+            task?: components["schemas"]["schemas-ModelTask"];
             image?: components["schemas"]["ImageModelDetail"];
             lora?: components["schemas"]["LoraDetail"];
             component?: components["schemas"]["ComponentDetail"];
@@ -2344,7 +2386,7 @@ export interface components {
          */
         LoraDetail: {
             /** @description What the base model does. Absent when the file does not show it. */
-            task?: components["schemas"]["ModelTask"];
+            task?: components["schemas"]["schemas-ModelTask"];
             /**
              * @description The family of base model it was trained on ("sdxl", "sd1",
              *     "flux"), shown as "SDXL LoRA". A family that looks wrong for a
@@ -3006,7 +3048,7 @@ export interface components {
              *     this profile makes, in order, each with its weight. Any length.
              *     Copied onto `RuntimeSpec.loras` verbatim.
              */
-            loras?: components["schemas"]["LoraStackEntry"][];
+            loras?: components["schemas"]["schemas-LoraStackEntry"][];
             /**
              * @description Free text from the operator. Tuning a model is empirical and
              *     the reasoning evaporates — "OOMs above 24 layers on the
@@ -3110,7 +3152,7 @@ export interface components {
                 [key: string]: string;
             };
             slots?: components["schemas"]["ImageSlotFiles"];
-            loras?: components["schemas"]["LoraStackEntry"][];
+            loras?: components["schemas"]["schemas-LoraStackEntry"][];
             notes?: string;
             /** @description The settings builder's record, when it wrote this profile. Kept by a replace that omits it. */
             builtBy?: components["schemas"]["ProfileBuiltBy"] | null;
@@ -3400,6 +3442,19 @@ export interface components {
              */
             q?: string;
             format?: components["schemas"]["schemas-ModelFormat"];
+            /**
+             * @description What the models do (row 67a-2). `image_generation` asks each hub
+             *     for its text-to-image and image-to-image repos (Hugging Face's
+             *     `pipeline_tag`), every one it has, with no list of ours: a repo
+             *     published today is found today. Absent: no task filter, as
+             *     before. A hub's `nextCursor` continues each task's listing.
+             */
+            task?: components["schemas"]["schemas-ModelTask"];
+            /**
+             * @description `lora`: LoRA repos only (the hub's `lora` tag), with `task` when
+             *     given. Absent or `model`: no filter.
+             */
+            kind?: components["schemas"]["LibraryItemKind"];
             author?: string;
             sort?: components["schemas"]["CatalogueSort"];
             direction?: components["schemas"]["CatalogueSortDirection"];
@@ -3479,6 +3534,14 @@ export interface components {
             trendingScore?: number;
             /** @description Upstream's task label, e.g. `text-generation`. */
             pipelineTag?: string;
+            /**
+             * @description What the repo's models do, from its task label and library
+             *     (row 67a-2): `image_generation` for a `text-to-image` or
+             *     `image-to-image` repo, or a `diffusers` one. Absent: `text`.
+             */
+            task?: components["schemas"]["schemas-ModelTask"];
+            /** @description `lora` for a repo tagged `lora`. Absent: `model`. */
+            kind?: components["schemas"]["LibraryItemKind"];
             libraryName?: string;
             license?: string;
             tags?: string[];
@@ -3535,8 +3598,39 @@ export interface components {
             likes?: number;
             trendingScore?: number;
             license?: string;
+            /**
+             * @description The card's own name for a licence that is not a standard one
+             *     (`license: other`), e.g. `flux-1-dev-non-commercial-license`.
+             *     Shown before a download (row 67a-2).
+             */
+            licenseName?: string;
+            /** @description Where the card says the licence text is, as written (a URL or a file in the repo). */
+            licenseLink?: string;
             tags?: string[];
             pipelineTag?: string;
+            /**
+             * @description What the repo's models do (row 67a-2): `image_generation` for a
+             *     text-to-image or image-to-image repo, a `diffusers` repo, or one
+             *     with a `model_index.json`. Absent: `text`. An image repo's files
+             *     are grouped as diffusion candidates and `companions`.
+             */
+            task?: components["schemas"]["schemas-ModelTask"];
+            /** @description `lora` for a LoRA repo: each LoRA file is a candidate. Absent: `model`. */
+            kind?: components["schemas"]["LibraryItemKind"];
+            /**
+             * @description The repos the card names as `base_model`: the publisher's repo
+             *     a quantized or repacked model comes from. The companion plan
+             *     links a model to an engine's recipe by it.
+             */
+            baseModels?: string[];
+            /**
+             * @description An image repo's parts that are not a model by themselves (row
+             *     67a-2): VAEs and text encoders, each with its `role` and the
+             *     `slot` it fills, read from its folder or its own tensors. Like
+             *     `projectors`, never a candidate; the companion plan offers them
+             *     for a model's missing parts.
+             */
+            companions?: components["schemas"]["CatalogueFile"][];
             libraryName?: string;
             /** Format: date-time */
             createdAt?: string;
@@ -3624,6 +3718,17 @@ export interface components {
              */
             label: string;
             format: components["schemas"]["schemas-ModelFormat"];
+            /** @description `lora` for a LoRA file (row 67a-2). Absent: `model`. */
+            kind?: components["schemas"]["LibraryItemKind"];
+            /** @description `image_generation` for an image model's weights (row 67a-2). Absent: `text`. */
+            task?: components["schemas"]["schemas-ModelTask"];
+            /**
+             * @description The files only work in the repo's own folders (a diffusers
+             *     folder: `unet/`, `vae/`, `text_encoder/`, each with its own
+             *     `config.json`). Pass it to `DownloadSpec.keepFolders`.
+             * @default false
+             */
+            keepFolders: boolean;
             /**
              * @description Every file this candidate needs, in the order a download
              *     should fetch them. For a split GGUF, all shards. For
@@ -3711,6 +3816,13 @@ export interface components {
              */
             gitBlobSha1?: string;
             role?: components["schemas"]["ModelFileRole"];
+            /**
+             * @description For an image model's part (`role` `vae` or `text_encoder`, row
+             *     67a-2): the engine slot it most likely fills (`vae`, `tae`,
+             *     `llm`, `t5xxl`, `clip_l`, `clip_g`), from its folder or its own
+             *     tensors. A guess the person can override.
+             */
+            slot?: string;
             /** @description For a file in CatalogueModel.draftFiles, its kind by its name prefix (mtp-, draft-, dflash-, dspark-, eagle3-). The scan reads the header after the download, and the header decides. */
             draftKind?: components["schemas"]["DraftKind"] | null;
             /**
@@ -3720,6 +3832,155 @@ export interface components {
              *     to an internal path for the rest, both mandatory to follow.
              */
             lfs?: boolean;
+        };
+        /** @description `POST /v1/catalogue/companions` (row 67a-2): one image-model candidate. */
+        CatalogueCompanionRequest: {
+            /** @description The repo the candidate is in. */
+            repo: string;
+            /** @description The `hf_hub` source (`CatalogueSource.id`). Absent: the first enabled one. */
+            source?: string;
+            /** @default main */
+            revision: string;
+            /** @description The candidate's `files`, the weights first, as `CatalogueCandidate.files` lists them. */
+            files: string[];
+            /**
+             * @description The picked node's engines with their recipes
+             *     (`EngineModelList.recipes`). Absent or without recipes: the
+             *     parts are the ones the model's own files show.
+             */
+            engines?: components["schemas"]["EngineModelList"][];
+            /**
+             * @description The person's choice for a part, by slot id: an offer's `id`
+             *     from an earlier answer. A slot not named takes the first offer.
+             */
+            choose?: {
+                [key: string]: string;
+            };
+            /** @description The Library folder the model goes to (`DownloadSpec.root`). Absent: the first. */
+            root?: string;
+            /**
+             * @description Its folder under `root` (`DownloadSpec.subdirectory`). Absent:
+             *     the folder the configured layout gives the model's repo. Every
+             *     part downloaded with it lands in the same folder, so the scan
+             *     pairs them.
+             */
+            subdirectory?: string;
+            /** @description The memory to fit the set in, as `GET /v1/catalogue/model` takes it. Absent: this host's. */
+            vramBytes?: number;
+            ramBytes?: number;
+        };
+        /**
+         * @description Where an offer for a part comes from (row 67a-2), in the order they
+         *     are offered: a file already in the Library, the model's own repo,
+         *     the publisher's repo, a hub search.
+         * @enum {string}
+         */
+        CatalogueCompanionOrigin: "library" | "same_repo" | "publisher_repo" | "hub_search";
+        /**
+         * @description How a repo was linked to an engine's recipe: the card's
+         *     `base_model` is the recipe's repo, or the repo is the recipe's repo
+         *     itself.
+         * @enum {string}
+         */
+        CatalogueRecipeMatch: "base_model" | "repo";
+        /** @description The engine recipe a candidate was linked to. */
+        CatalogueCompanionRecipe: {
+            engine: components["schemas"]["schemas-EngineKind"];
+            id: string;
+            name?: string;
+            repoId?: string;
+            matchedBy: components["schemas"]["CatalogueRecipeMatch"];
+            /** @description The engine build the recipe was read from. */
+            build?: string;
+        };
+        /** @description One file that can fill a part (row 67a-2). */
+        CatalogueCompanionOffer: {
+            /** @description Stable within the plan's inputs; what `CatalogueCompanionRequest.choose` names. */
+            id: string;
+            origin: components["schemas"]["CatalogueCompanionOrigin"];
+            /** @description The hub repo the file is in. Absent for a Library file that matched no repo. */
+            repo?: string;
+            source?: string;
+            revision?: string;
+            /** @description The file in `repo`. Absent for a Library file. */
+            file?: components["schemas"]["CatalogueFile"];
+            /** @description The Library item it is, for a `library` offer. */
+            modelId?: string;
+            /** @description The Library path, for a `library` offer: nothing to download. */
+            path?: string;
+            sizeBytes?: number;
+            license?: string;
+            gated?: components["schemas"]["GateKind"];
+            /**
+             * @description Words for the person ("the publisher's VAE", "found by a hub
+             *     search for Qwen 3 4B; stable-diffusion.cpp checks it when it
+             *     loads").
+             */
+            note?: string;
+        };
+        /** @description One part of the model, and what can fill it (row 67a-2). */
+        CatalogueCompanionSlot: {
+            /** @description The engine's slot id (`vae`, `llm`, `t5xxl`, ...). */
+            id: string;
+            /** @description The engine's words for it ("Qwen 3 Text Encoder"), else none. */
+            label?: string;
+            kind: components["schemas"]["ComponentRole"];
+            /**
+             * @description The model does not start without it, alone or with the others of `anyOf`.
+             * @default false
+             */
+            required: boolean;
+            /** @description Other slot ids that fill the same need (`tae` for `vae`); one of them is enough. */
+            anyOf?: string[];
+            /**
+             * @description The model's own file carries this part (a whole checkpoint's VAE): nothing to add.
+             * @default false
+             */
+            bundled: boolean;
+            /** @description Every offer, in the order of `CatalogueCompanionOrigin`. */
+            offers?: components["schemas"]["CatalogueCompanionOffer"][];
+            /** @description The `id` of the offer the downloads fetch or the profile names. Absent: none. */
+            chosen?: string;
+            /**
+             * @description When a required part has no offer: what to add, in words
+             *     ("needs a Qwen 3 Text Encoder").
+             */
+            need?: string;
+        };
+        /** @description One repo's licence, shown before a download (row 67a-2). */
+        CatalogueLicense: {
+            repo: string;
+            license?: string;
+            licenseName?: string;
+            licenseLink?: string;
+            gated?: components["schemas"]["GateKind"];
+        };
+        /**
+         * @description `POST /v1/catalogue/companions`: each part of the model, its offers,
+         *     and what one click starts.
+         */
+        CatalogueCompanionPlan: {
+            repo: string;
+            revision?: string;
+            /** @description How the candidate's files are laid out, as their names and tensors show. */
+            layout?: components["schemas"]["ImageModelLayout"];
+            /** @description The family its tensors or GGUF architecture show, when they show one. */
+            family?: string;
+            /** @description The engine recipe the candidate was linked to. Absent: none. */
+            recipe?: components["schemas"]["CatalogueCompanionRecipe"];
+            /** @description Every part besides the model's own weights. */
+            slots: components["schemas"]["CatalogueCompanionSlot"][];
+            /**
+             * @description What one click starts, in order: the candidate first, then one
+             *     download for each other repo a chosen offer is in, each into
+             *     the candidate's folder so the scan pairs them. When a chosen
+             *     offer is a Library file elsewhere, the candidate's download
+             *     carries a `profile` naming it.
+             */
+            downloads: components["schemas"]["DownloadSpec"][];
+            /** @description The licence of every repo in `downloads`, to show before the click. */
+            licenses?: components["schemas"]["CatalogueLicense"][];
+            warnings?: string[];
         };
         /**
          * @description Which candidate to take, and why. **The largest one that fully
@@ -4151,6 +4412,26 @@ export interface components {
              *     because renaming one shard of a set breaks the set.
              */
             filename?: string;
+            /**
+             * @description Write each file at its repo path under the destination
+             *     (`unet/diffusion_pytorch_model.safetensors`), not by its name
+             *     alone (row 67a-2). For a folder layout whose parts share names
+             *     (a diffusers folder: a `config.json` in every subfolder), which
+             *     `CatalogueCandidate.keepFolders` says. Off, two files with one
+             *     name are refused before a byte moves, naming both.
+             * @default false
+             */
+            keepFolders: boolean;
+            /**
+             * @description A profile to save for the model this download becomes, once it
+             *     is in the Library (row 67a-2): how an image model gets a part
+             *     the Library already holds in another folder
+             *     (`CatalogueCompanionPlan.downloads`). Saved with the same checks
+             *     as `POST /v1/models/{id}/profiles`; a profile of that name
+             *     already on the model is kept unchanged. A failure to save it is
+             *     the download's `message`, never a failed download.
+             */
+            profile?: components["schemas"]["ModelProfileSpec"];
         };
         /**
          * @description One transfer job over N files. Records persist after they finish;
@@ -4224,6 +4505,11 @@ export interface components {
             restartedFromZero?: boolean;
             /** @description What the current phase is doing, for the progress dialog. */
             message?: string;
+            /**
+             * @description `DownloadSpec.profile`, kept until the model is in the Library
+             *     and the profile is saved (row 67a-2).
+             */
+            profile?: components["schemas"]["ModelProfileSpec"];
         };
         DownloadFile: {
             /** @description Repo-relative source path. */
@@ -4680,6 +4966,17 @@ export interface components {
          *     posture Eugene wants: the gateway is the authenticated front
          *     door.
          *
+         *     `sd_cpp` ("stable-diffusion.cpp", row 67a) drives upstream
+         *     `sd-server` and loads image models: a GGUF or a single-file
+         *     safetensors whose task is `image_generation`, with its companion
+         *     files (VAE, text encoders) named one by one on the command line
+         *     (`RuntimeSpec.slots`) and LoRAs applied per request
+         *     (`RuntimeSpec.loras`). Like vLLM it loads before it binds its
+         *     port, so alive-and-refusing is `loading`. It runs one generation
+         *     at a time. Eugene never points it at a Library folder to scan
+         *     (`--model-dir`) and never lets it download (`--autodl`): the
+         *     Library is the home of every model file.
+         *
          *     `llama_cpp` drives upstream `llama-server` and loads GGUF.
          *     `vllm` drives upstream `vllm serve` and loads safetensors.
          *     `mlx` drives upstream `mlx_lm.server` and loads MLX-format
@@ -4713,7 +5010,7 @@ export interface components {
          *     are written for.
          * @enum {string}
          */
-        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata";
+        EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata" | "sd_cpp";
         /**
          * PreparationVisionMode
          * @description Where to encode images during inference; off prepares text only.
@@ -4937,6 +5234,228 @@ export interface components {
              *     True for a `kev_checkpoint`.
              */
             decision?: boolean | null;
+            /**
+             * Imagegeneration
+             * @description An image model (row 67a): diffusion weights that make images
+             *     from a prompt (`task` `image_generation`). `chat` is false
+             *     whenever this is true. Read off the file itself, never off a
+             *     list of known architectures: a GGUF whose tensors are diffusion
+             *     blocks rather than a language model's, a single-file
+             *     safetensors holding a UNet or a diffusion transformer, or a
+             *     diffusers folder (`model_index.json`).
+             */
+            imageGeneration?: boolean | null;
+        };
+        /**
+         * LibraryItemKind
+         * @description What a library item is (row 67a). Absent: `model`, as every item
+         *     was before.
+         *
+         *     * `model` — something an engine runs: `LibraryModel.task` says what
+         *       it does.
+         *     * `lora` — a LoRA (low-rank adapter): weights applied on top of a
+         *       base model, never run alone (`LoraDetail`). An image model's
+         *       LoRAs are applied from a profile's stack
+         *       (`ModelProfileSpec.loras`). The same kind is meant for a language
+         *       model's adapters (row 61): a GGUF with `general.type` `adapter`
+         *       and a safetensors adapter folder, listed under their base.
+         *     * `component` — one part of an image model that is not a model by
+         *       itself: a single-file VAE or text encoder (`ComponentDetail`).
+         *       It fills a slot of an image model (`ImageSlotFiles`). A text
+         *       encoder that is also a language model (a Qwen 3 GGUF) stays a
+         *       `model` and can fill a slot too.
+         * @enum {string}
+         */
+        "schemas-LibraryItemKind": "model" | "lora" | "component";
+        /**
+         * ModelTask
+         * @description What a model does, for eligibility (row 67a). A model meets an
+         *     engine's requirement only when the tasks agree, so vLLM does not
+         *     claim a diffusion safetensors and llama.cpp does not claim a
+         *     diffusion GGUF. Absent means `text`, on a model, a candidate and a
+         *     requirement alike, so every model and engine from before row 67a
+         *     keeps its answer. Room is left for `text_to_speech` and
+         *     `speech_to_text` (row 67b).
+         *
+         *     * `text` — a language model: chat, completion, embeddings,
+         *       reranking, decisions.
+         *     * `image_generation` — a diffusion model that makes images from a
+         *       prompt (and edits them, where its engine says so).
+         * @enum {string}
+         */
+        ModelTask: "text" | "image_generation";
+        /**
+         * ImageModelLayout
+         * @description How an image model's files are laid out (row 67a), which decides how
+         *     an engine is given them.
+         *
+         *     * `checkpoint` — one file that holds everything: the diffusion
+         *       network, its VAE and its text encoders (a Stable Diffusion 1.x or
+         *       SDXL checkpoint). Started with the file alone (slot `model`).
+         *     * `diffusion` — the diffusion network alone (a FLUX, Z-Image or
+         *       Qwen-Image transformer, or a UNet without its VAE and encoders).
+         *       It needs companion files in other slots (`ImageModelDetail.slots`).
+         *     * `diffusers` — a diffusers folder (`model_index.json` with one
+         *       subfolder per part). One model, never one per subfolder.
+         * @enum {string}
+         */
+        "schemas-ImageModelLayout": "checkpoint" | "diffusion" | "diffusers";
+        /**
+         * ComponentRole
+         * @description Which part of an image model a file is (row 67a), read off its
+         *     tensors. `diffusion` is the denoising network (UNet or diffusion
+         *     transformer), `vae` turns latents into pixels (a TAE too), and
+         *     `text_encoder` reads the prompt.
+         * @enum {string}
+         */
+        "schemas-ComponentRole": "diffusion" | "vae" | "text_encoder";
+        /**
+         * ImageSlotSource
+         * @description Where an image model's slot file came from (row 67a).
+         *
+         *     * `bundled` — inside the model's own file (a checkpoint's VAE).
+         *     * `same_folder` — a companion file found beside the model, of the
+         *       kind the slot takes. The automatic choice.
+         *     * `profile` — the person chose it on a profile (shown on the
+         *       profile, not here).
+         *     * `none` — nothing found. `ImageSlot.need` says what to add.
+         * @enum {string}
+         */
+        "schemas-ImageSlotSource": "bundled" | "same_folder" | "profile" | "none";
+        /**
+         * ImageSlot
+         * @description One part of an image model and the file that fills it by default
+         *     (row 67a). The default needs no choice from the person; each slot
+         *     is still theirs to change on a profile (`ModelProfileSpec.slots`).
+         */
+        "schemas-ImageSlot": {
+            /**
+             * Id
+             * @description The engine's slot id (`ImageSlotFiles` keys).
+             */
+            id: string;
+            kind: components["schemas"]["schemas-ComponentRole"];
+            /**
+             * Required
+             * @description The model cannot start without this slot filled. Known from the
+             *     model's own files (a diffusion network alone always needs a VAE
+             *     and at least one text encoder). Which text encoder an
+             *     architecture needs is the engine's knowledge: when nothing says,
+             *     the engine names what is missing when it loads.
+             * @default false
+             */
+            required: boolean | null;
+            /**
+             * Path
+             * @description The automatic file, as the library spells it. Absent when `source` is `bundled` or `none`.
+             */
+            path?: string | null;
+            /**
+             * Modelid
+             * @description The library item this file is, when it is one (a text encoder that is also a chat model, a component).
+             */
+            modelId?: string | null;
+            source: components["schemas"]["schemas-ImageSlotSource"];
+            /**
+             * Need
+             * @description When the slot is empty and required: what to add, in words
+             *     ("Add a VAE for this model"). A failure that names its cause.
+             */
+            need?: string | null;
+        };
+        /**
+         * ImageModelDetail
+         * @description An image model's own facts (row 67a), read off its files. Present
+         *     when `task` is `image_generation`.
+         */
+        "schemas-ImageModelDetail": {
+            layout: components["schemas"]["schemas-ImageModelLayout"];
+            /**
+             * Family
+             * @description The family the file declares or its tensors show: a GGUF's
+             *     `general.architecture` (`flux`, `sd3`, `qwen_image`, ...), or
+             *     what the tensor names show for a safetensors (`sd1`, `sdxl`,
+             *     `flux`, ...). Free-form, never checked against a list: an
+             *     engine decides what it runs when it loads.
+             */
+            family?: string | null;
+            /**
+             * Slots
+             * @description Every slot the model's files show, with its automatic file:
+             *     the model's own weights first. A `checkpoint` lists `model`
+             *     alone.
+             */
+            slots: components["schemas"]["schemas-ImageSlot"][];
+            /**
+             * Missing
+             * @description The ids of required slots no file fills, so the console says
+             *     what to add before a launch fails. Empty: nothing known to be
+             *     missing.
+             */
+            missing?: string[] | null;
+            /**
+             * Enginenote
+             * @description Why no engine here runs this layout, when that is known: a
+             *     diffusers folder that stable-diffusion.cpp does not load as a
+             *     folder.
+             */
+            engineNote?: string | null;
+        };
+        /**
+         * LoraFamilySource
+         * @description Where `LoraDetail.baseFamily` was read: the file's own metadata
+         *     (kohya's `ss_base_model_version`, `modelspec.architecture`, a
+         *     GGUF's `general.architecture`), or the shape of its tensors.
+         * @enum {string}
+         */
+        "schemas-LoraFamilySource": "metadata" | "tensors";
+        /**
+         * LoraDetail
+         * @description A LoRA's facts (row 67a), on an item whose `kind` is `lora`. Written
+         *     to serve a language model's adapters too (row 61).
+         */
+        "schemas-LoraDetail": {
+            /** @description What the base model does. Absent when the file does not show it. */
+            task?: components["schemas"]["ModelTask"] | null;
+            /**
+             * Basefamily
+             * @description The family of base model it was trained on ("sdxl", "sd1",
+             *     "flux"), shown as "SDXL LoRA". A family that looks wrong for a
+             *     model is a warning, never a block: the engine decides when it
+             *     loads, and its message is shown.
+             */
+            baseFamily?: string | null;
+            familySource?: components["schemas"]["schemas-LoraFamilySource"] | null;
+            /**
+             * Basemodel
+             * @description The base model's name as the file's metadata gives it, when it gives one.
+             */
+            baseModel?: string | null;
+            /**
+             * Rank
+             * @description The adapter's rank, from its tensor shapes.
+             */
+            rank?: number | null;
+        };
+        /**
+         * ComponentDetail
+         * @description A single-file part of an image model (row 67a), on an item whose
+         *     `kind` is `component`.
+         */
+        "schemas-ComponentDetail": {
+            role: components["schemas"]["schemas-ComponentRole"];
+            /**
+             * Slot
+             * @description The slot it most likely fills, from its tensors: `vae`, `tae`,
+             *     `clip_l`, `clip_g`, `t5xxl`, `llm`. A guess the person can
+             *     override by choosing it for another slot.
+             */
+            slot?: string | null;
+            /**
+             * Family
+             * @description What its tensors show it belongs to, when they show it (`t5`, `clip_l`, `clip_g`, `sdxl`).
+             */
+            family?: string | null;
         };
         /**
          * ModelFileRole
@@ -4953,9 +5472,17 @@ export interface components {
          *     * `config` / `tokenizer` / `index` — safetensors sidecars.
          *     * `other` — present in the model's directory, counted in
          *       `sizeBytes`, not classified.
+         *     * `vae` / `text_encoder` — an image model's companion (row 67a): a
+         *       VAE (or TAE) that turns latents into pixels, or a text encoder
+         *       (CLIP, T5, or a language model such as Qwen 3) that reads the
+         *       prompt. `ModelFile.slot` says which slot of the engine it fills.
+         *       Like a projector it is listed with the model it serves, so a
+         *       delete keeps it while another model or profile names it. The
+         *       same file may also be a library item of its own (a text-encoder
+         *       GGUF is a chat model too).
          * @enum {string}
          */
-        "schemas-ModelFileRole": "weights" | "shard" | "projector" | "draft" | "config" | "tokenizer" | "index" | "other";
+        "schemas-ModelFileRole": "weights" | "shard" | "projector" | "draft" | "config" | "tokenizer" | "index" | "other" | "vae" | "text_encoder";
         /**
          * ModelFile
          * @description One file belonging to a model, and what part it plays.
@@ -4969,6 +5496,14 @@ export interface components {
             role: components["schemas"]["schemas-ModelFileRole"];
             /** Sizebytes */
             sizeBytes?: number | null;
+            /**
+             * Slot
+             * @description For a `vae` or `text_encoder` file, and for an image model's
+             *     `weights`: the engine slot it fills (`ImageSlotFiles` keys:
+             *     `diffusion_model`, `model`, `vae`, `tae`, `llm`, `t5xxl`,
+             *     `clip_l`, `clip_g`, ...).
+             */
+            slot?: string | null;
         };
         /**
          * DraftKind
@@ -5615,7 +6150,9 @@ export interface components {
              *     a handle.
              *
              *     A `.gguf` file for GGUF (the **first** shard when split), a
-             *     directory for safetensors, the provenance file
+             *     directory for safetensors (or one `.safetensors` file for an
+             *     image model, a component or a LoRA that is a single file, row
+             *     67a), the provenance file
              *     (`<name>.eugene-prepared.json`) for `prepared`. This is what
              *     goes on a runtime's `modelPath`.
              *
@@ -5717,6 +6254,15 @@ export interface components {
              */
             sizeLabel?: string | null;
             capabilities?: components["schemas"]["schemas-ModelCapabilities"] | null;
+            kind?: components["schemas"]["schemas-LibraryItemKind"] | null;
+            /**
+             * @description What the model does, for eligibility (row 67a). Absent: `text`.
+             *     Only a `kind` `model` item has one.
+             */
+            task?: components["schemas"]["ModelTask"] | null;
+            image?: components["schemas"]["schemas-ImageModelDetail"] | null;
+            lora?: components["schemas"]["schemas-LoraDetail"] | null;
+            component?: components["schemas"]["schemas-ComponentDetail"] | null;
             /**
              * Files
              * @description Every file that belongs to this model, with its role. This
@@ -5995,6 +6541,31 @@ export interface components {
          * @enum {string}
          */
         "schemas-ProfileMode": "auto" | "chat" | "embedding" | "reranking";
+        /** ImageSlotFiles1 */
+        ImageSlotFiles1: string;
+        /**
+         * LoraStackEntry
+         * @description One LoRA in an ordered stack (row 67a, Troy 2026-12-08: several at
+         *     once, each with its own weight). The same shape on a profile
+         *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
+         *     composing one into the other is a copy.
+         */
+        LoraStackEntry: {
+            /**
+             * Path
+             * @description The LoRA file, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora`). A node resolves it to its own
+             *     spelling at every spawn.
+             */
+            path: string;
+            /**
+             * Weight
+             * @description How strongly it applies, as the engine takes it: 1.0 is full
+             *     strength, 0 is none, and a negative weight is allowed.
+             * @default 1
+             */
+            weight: number | null;
+        };
         /**
          * ProfileBuiltAccuracy
          * @description The accuracy level the build was asked for; the agent's `ProfileBuildAccuracy`.
@@ -6120,6 +6691,12 @@ export interface components {
             env?: {
                 [key: string]: string;
             } | null;
+            /** Slots */
+            slots?: {
+                [key: string]: components["schemas"]["ImageSlotFiles1"];
+            } | null;
+            /** Loras */
+            loras?: components["schemas"]["LoraStackEntry"][] | null;
             /** Notes */
             notes?: string | null;
             /** @description The settings builder's record, when it wrote this profile. Kept by a replace that omits it. */
@@ -6475,7 +7052,7 @@ export interface components {
          *       prompt (and edits them, where its engine says so).
          * @enum {string}
          */
-        ModelTask: "text" | "image_generation";
+        "schemas-ModelTask": "text" | "image_generation";
         /**
          * @description Which engine adapter constructs the argv and interprets
          *     readiness. Deliberately a closed enum rather than a free string:
@@ -6648,7 +7225,7 @@ export interface components {
              * @description What the model does (row 67a). Absent: `text`, as on a library
              *     model.
              */
-            task?: components["schemas"]["ModelTask"];
+            task?: components["schemas"]["schemas-ModelTask"];
             /**
              * @description GGUF's `general.architecture`, as the hub read it from the
              *     repo's GGUF, or a safetensors folder's `architectures[0]`, from
@@ -6794,7 +7371,7 @@ export interface components {
              *     image models loads language models only, and must not claim a
              *     diffusion file of a format it reads.
              */
-            task?: components["schemas"]["ModelTask"];
+            task?: components["schemas"]["schemas-ModelTask"];
             /**
              * @description The model's `architecture` must be one of these: GGUF's
              *     `general.architecture`, or a safetensors folder's
@@ -7264,7 +7841,7 @@ export interface components {
          *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
          *     composing one into the other is a copy.
          */
-        LoraStackEntry: {
+        "schemas-LoraStackEntry": {
             /**
              * @description The LoRA file, as the library spells it (`LibraryModel.path` of
              *     an item whose `kind` is `lora`). A node resolves it to its own
@@ -7390,6 +7967,58 @@ export interface components {
              */
             experimental: boolean;
         };
+        /** @description One part a recipe loads, as the engine declares it (row 67a-2). */
+        EngineRecipeSlot: {
+            /** @description The engine's slot id (`diffusion_model`, `vae`, `llm`, `t5xxl`, ...), the keys of `ImageSlotFiles`. */
+            id: string;
+            /**
+             * @description The model does not start without a file in this slot.
+             * @default false
+             */
+            required: boolean;
+            /** @description The engine's own words for the part, when it gives some ("Qwen 3 Text Encoder"). */
+            label?: string;
+        };
+        /**
+         * @description One model-loading recipe an engine declares (row 67a-2):
+         *     stable-diffusion.cpp's built-in `examples/server/recipes/*.json`,
+         *     the engine's own statement of which parts a model family needs.
+         *     Upstream data, read from the installed build's source at its tag;
+         *     never a list Eugene keeps. The library uses it to name an image
+         *     model's missing parts before a download, and links a hub repo to it
+         *     by the repo's `base_model` (`repoId`).
+         */
+        EngineRecipe: {
+            /** @description The recipe's own id (`flux1-dev`, `z-image-turbo`). */
+            id: string;
+            /** @description Its own display name. */
+            name: string;
+            description?: string;
+            /** @description The publisher's model page the recipe names (`model_url`). */
+            modelUrl?: string;
+            /**
+             * @description The hub repo `modelUrl` names (`black-forest-labs/FLUX.1-dev`),
+             *     when it names one: the repo a quantized or repacked model names
+             *     as its `base_model`.
+             */
+            repoId?: string;
+            slots: components["schemas"]["EngineRecipeSlot"][];
+            /**
+             * @description Groups of slot ids of which at least one must be filled
+             *     (`[["vae", "tae"]]`).
+             */
+            requiredAny?: string[][];
+            /** @description The engine's feature names for the recipe (`ref_images` for an edit model). */
+            features?: string[];
+            /** @description Width and height step, when the recipe sets one. */
+            sizeMultiple?: number;
+            /** @description The recipe's generation defaults, as the engine spells them (`steps`, `cfg_scale`, ...). */
+            defaults?: {
+                [key: string]: unknown;
+            };
+            /** @description The engine build the recipe was read from (`master-1206-baf0da0`). */
+            build?: string;
+        };
         /**
          * @description One engine's `supportedModels`, as a caller sends it to the
          *     library's search (`CatalogueSearchRequest.engines`): the console the
@@ -7399,6 +8028,12 @@ export interface components {
         EngineModelList: {
             engine: components["schemas"]["schemas-EngineKind"];
             models: components["schemas"]["SupportedModel"][];
+            /**
+             * @description The engine's recipes (`EngineDescriptor.recipes`, row 67a-2),
+             *     for the library's companion plan
+             *     (`POST /v1/catalogue/companions`). Absent: none known.
+             */
+            recipes?: components["schemas"]["EngineRecipe"][];
         };
         /**
          * @description Files appear only when a listing asked for `includeFiles`. A
@@ -9514,6 +10149,39 @@ export interface operations {
              *     repo keeps its own 403.
              */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["Problem"];
+                };
+            };
+        };
+    };
+    planCatalogueCompanions: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CatalogueCompanionRequest"];
+            };
+        };
+        responses: {
+            /** @description Each part, its offers, and the downloads that fetch the chosen set. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CatalogueCompanionPlan"];
+                };
+            };
+            /** @description `files` names no file of the repo. */
+            400: {
                 headers: {
                     [name: string]: unknown;
                 };
