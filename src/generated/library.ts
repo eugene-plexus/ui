@@ -4871,72 +4871,6 @@ export interface components {
             guidance?: string;
         };
         /**
-         * DownloadSpec
-         * @description What to fetch and where to put it. The file list is explicit
-         *     rather than inferred from the repo: "download the model" has to
-         *     mean something exact by the time it reaches the transfer loop,
-         *     and the catalogue detail response has already grouped the repo
-         *     into candidates whose `files` can be passed straight through.
-         */
-        "schemas-DownloadSpec": {
-            /**
-             * Repo
-             * @description Upstream repo id.
-             */
-            repo: string;
-            /**
-             * Source
-             * @description The `hf_hub` source to fetch from (`CatalogueSource.id`, a
-             *     search result's `hubSource`, LS4). Absent: the first enabled
-             *     `hf_hub` source. Kept on the record, so a resume asks the same
-             *     hub with the same token.
-             */
-            source?: string | null;
-            /**
-             * Revision
-             * @description Resolved to a commit at start and pinned for the life of
-             *     the download, so a resume days later fetches the same bytes
-             *     it began with.
-             * @default main
-             */
-            revision: string | null;
-            /**
-             * Files
-             * @description Repo-relative paths. Every shard of a split candidate, the
-             *     projector if the operator wants vision, and for safetensors
-             *     the sidecars as well as the weights. Take these from
-             *     `CatalogueCandidate.files`, `CatalogueModel.projectors` and
-             *     `CatalogueModel.draftFiles`.
-             */
-            files: string[];
-            /**
-             * Root
-             * @description Which configured model root to write under. Must be one of
-             *     them — this component will not write outside the
-             *     directories the operator nominated. Defaults to the first,
-             *     which is what the `path_list` config type has promised
-             *     since M2.
-             */
-            root?: string | null;
-            /**
-             * Subdirectory
-             * @description Relative destination under `root`, overriding the configured
-             *     layout. Path traversal is rejected; the result must stay
-             *     inside the root.
-             */
-            subdirectory?: string | null;
-            /**
-             * Filename
-             * @description Override the written name of the **single-file** case. Rarely
-             *     wanted: the upstream name is what the operator recognises,
-             *     what the library will call it, and what
-             *     `Runtime.modelAlias` defaults to — plainly-named files are
-             *     the point. Rejected when `files` holds more than one entry,
-             *     because renaming one shard of a set breaks the set.
-             */
-            filename?: string | null;
-        };
-        /**
          * EngineKind
          * @description Which engine adapter constructs the argv and interprets
          *     readiness. Deliberately a closed enum rather than a free string:
@@ -5011,6 +4945,385 @@ export interface components {
          * @enum {string}
          */
         EngineKind: "llama_cpp" | "vllm" | "mlx" | "kev" | "strata" | "sd_cpp";
+        /**
+         * ProfileMode
+         * @description What to start a model as: the agent's `RuntimeMode`, with the same
+         *     four values and the same meanings, copied onto
+         *     `RuntimeSpec.mode` like every other launch field. A profile that
+         *     does not say is `auto`, which leaves
+         *     the agent to read the file's header, which is what
+         *     `ModelCapabilities.embedding` and `ModelCapabilities.rerank`
+         *     predict; the other three are the person's override. This
+         *     component never acts on it: it holds no engine knowledge.
+         * @enum {string}
+         */
+        "schemas-ProfileMode": "auto" | "chat" | "embedding" | "reranking";
+        /** ImageSlotFiles1 */
+        ImageSlotFiles1: string;
+        /**
+         * LoraStackEntry
+         * @description One LoRA in an ordered stack (row 67a, Troy 2026-12-08: several at
+         *     once, each with its own weight). The same shape on a profile
+         *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
+         *     composing one into the other is a copy.
+         */
+        LoraStackEntry: {
+            /**
+             * Path
+             * @description The LoRA file, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora`). A node resolves it to its own
+             *     spelling at every spawn.
+             */
+            path: string;
+            /**
+             * Weight
+             * @description How strongly it applies, as the engine takes it: 1.0 is full
+             *     strength, 0 is none, and a negative weight is allowed.
+             * @default 1
+             */
+            weight: number | null;
+        };
+        /**
+         * ProfileBuiltAccuracy
+         * @description The accuracy level the build was asked for; the agent's `ProfileBuildAccuracy`.
+         * @enum {string}
+         */
+        "schemas-ProfileBuiltAccuracy": "max" | "high" | "medium" | "low";
+        /**
+         * ProfileBuiltEvaluationSource
+         * @description The agent's `EvaluationTextSource`. A custom text is identified by the build, never stored.
+         * @enum {string}
+         */
+        "schemas-ProfileBuiltEvaluationSource": "bundled" | "custom";
+        /**
+         * ProfileBuiltBy
+         * @description What the settings builder set on a profile, and what it measured,
+         *     on which machine. The UI compares `flags` with the profile's own
+         *     flags to say which settings the builder set and whether any has
+         *     been edited since; once one has, the measured numbers no longer
+         *     describe the profile and are labelled so.
+         */
+        "schemas-ProfileBuiltBy": {
+            /**
+             * Buildid
+             * @description The agent's `ProfileBuild.id`.
+             */
+            buildId: string;
+            /**
+             * Node
+             * @description The machine it was measured on.
+             */
+            node: string;
+            accuracy: components["schemas"]["schemas-ProfileBuiltAccuracy"];
+            /**
+             * Builtat
+             * Format: date-time
+             */
+            builtAt: string;
+            /**
+             * Engineversion
+             * @description The llama.cpp build it was measured with.
+             */
+            engineVersion?: string | null;
+            /**
+             * Flags
+             * @description The flags the builder set, as it set them: `contextSize`,
+             *     `cacheType`, `flashAttention` when the cache is quantised,
+             *     and `memoryMargin` when a margin was asked for. `gpuLayers`
+             *     is never among them: placement is llama.cpp's at every launch.
+             */
+            flags: {
+                [key: string]: unknown;
+            };
+            /**
+             * Decodetokenspersecond
+             * @description Measured decode speed with an empty context.
+             */
+            decodeTokensPerSecond?: number | null;
+            /**
+             * Deepdepth
+             * @description The context depth of the second measurement (2,048 for every candidate).
+             */
+            deepDepth?: number | null;
+            /** Deepdecodetokenspersecond */
+            deepDecodeTokensPerSecond?: number | null;
+            /**
+             * Graphicsmemorybytes
+             * @description Graphics memory used when the result was loaded to confirm it, where the machine can measure it.
+             */
+            graphicsMemoryBytes?: number | null;
+            /**
+             * Sametoptokenpercent
+             * @description How often the chosen cache picks the same next token as the
+             *     f16 cache on the evaluation text. Null when the f16 cache was
+             *     chosen, since nothing that changes answers was set.
+             */
+            sameTopTokenPercent?: number | null;
+            /** @description Which text the quality measurement used; null when none was made. */
+            evaluationSource?: components["schemas"]["schemas-ProfileBuiltEvaluationSource"] | null;
+        };
+        /**
+         * ModelProfileSpec
+         * @description Declarative half of a profile — launch settings and generation
+         *     defaults for one model. Used for create and replace bodies.
+         *
+         *     Launch field names match `RuntimeSpec`, on purpose:
+         *     composing a profile into a runtime declaration is a copy, not a
+         *     translation, which is what lets the launch flow live in the
+         *     caller and keep this component free of engine knowledge.
+         */
+        "schemas-ModelProfileSpec": {
+            /**
+             * Name
+             * @description Operator-supplied label, unique per model — "long context",
+             *     "cpu only", "gpu 1". Names rather than numbers because the
+             *     reason a profile exists is the thing worth remembering about
+             *     it.
+             */
+            name: string;
+            /**
+             * Default
+             * @description The profile offered first when launching this model.
+             *     Its maxTokens, temperature, topP, topK and minP also supply
+             *     omitted generation parameters at the gateway, without
+             *     restarting an existing runtime. Explicit request values
+             *     always win.
+             *     Setting it clears the flag on whichever profile held it; the
+             *     first profile saved for a model gets it whether it asks or
+             *     not.
+             * @default false
+             */
+            default: boolean | null;
+            /**
+             * Authorsampling
+             * @description Use the model author's sampling where this default profile
+             *     and the request set none. Absent means true, including for
+             *     stored profiles; no storage migration is needed. Author
+             *     values also apply when the model has no profile. False skips
+             *     author values, so the gateway uses its own defaults where
+             *     the request and profile set none.
+             * @default true
+             */
+            authorSampling: boolean | null;
+            /**
+             * Maxtokens
+             * @description Maximum output tokens when the request omits a limit. Absent uses the gateway default.
+             */
+            maxTokens?: number | null;
+            /**
+             * Temperature
+             * @description Sampling temperature when omitted by the caller. Zero is an explicit value.
+             */
+            temperature?: number | null;
+            /**
+             * Topp
+             * @description Nucleus sampling cutoff when omitted by the caller. Absent uses enabled author values, then the gateway default.
+             */
+            topP?: number | null;
+            /**
+             * Topk
+             * @description Sample from only the K most likely tokens when omitted by
+             *     the caller; 0 disables the cut. Absent uses enabled author
+             *     values, then the gateway default.
+             */
+            topK?: number | null;
+            /**
+             * Minp
+             * @description Discard tokens less likely than this fraction of the most
+             *     likely token when omitted by the caller. Absent uses enabled
+             *     author values, then the gateway default.
+             */
+            minP?: number | null;
+            /**
+             * @description Which engine these flags are written for. Flags are not
+             *     portable between engines, so a profile is only ever offered
+             *     for the engine it names — and a model whose format no
+             *     installed engine can load has nowhere to use one at all. The
+             *     engine side of that answer is
+             *     `EngineDescriptor.modelFormats` on the agent.
+             */
+            engine: components["schemas"]["EngineKind"];
+            /**
+             * @description What to start the model as: `auto` (absent means the same) lets
+             *     the agent read the file's header, which
+             *     `capabilities.embedding` and `capabilities.rerank` on the model
+             *     predict; `chat`, `embedding` and `reranking` are the person's
+             *     override for a file whose header misleads. Copied onto
+             *     `RuntimeSpec.mode` verbatim, and spelled the same on purpose.
+             *     Only a llama.cpp profile acts on the last two.
+             */
+            mode?: components["schemas"]["schemas-ProfileMode"] | null;
+            /**
+             * Flags
+             * @description Curated engine flags, keyed by the field names in the
+             *     adapter's `flagSchema` — context size, GPU layers, batch
+             *     size, parallel slots. Copied onto `RuntimeSpec.flags`
+             *     verbatim.
+             *
+             *     Strata's keys are `speedProjection` (`SpeedProjectionMode`),
+             *     `gpus` (`StrataGpuSelection`) and `layerSplit`
+             *     (`StrataLayerSplit`). Preparation uses the same choices in
+             *     `PreparationIntent`, with defaults off, automatic single-card
+             *     selection and auto boundaries. Omitted profile flags preserve
+             *     the prepared configuration's values. The projection changes
+             *     answers when on and is experimental. A saved profile is intent,
+             *     not evidence of the applied launch.
+             *
+             *     **Stored, not validated.** The validator is the agent's
+             *     adapter schema, at runtime-creation time. A profile is
+             *     allowed to be wrong; the runtime that uses it is not, and
+             *     that is where an unknown key becomes a 400. Validating in
+             *     both places would mean two copies of engine knowledge and
+             *     one of them going stale.
+             */
+            flags?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Extraargs
+             * @description Verbatim extra arguments, for the long tail a curated
+             *     surface always misses. `--lora` lives here, which is why
+             *     adapters are not modelled as their own thing yet.
+             */
+            extraArgs?: string[] | null;
+            /**
+             * Env
+             * @description Extra environment for the engine process. This is where
+             *     `CUDA_VISIBLE_DEVICES` goes, and therefore where the
+             *     two-replicas-on-two-GPUs case comes from: the same profile
+             *     twice with a different device pinned. It is also the
+             *     strongest argument for profiles being plural.
+             */
+            env?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Slots
+             * @description For an image model (row 67a): the file the person chose for each
+             *     slot, over the automatic one (`ImageModelDetail.slots`). A slot
+             *     not named keeps the automatic file. Several profiles of one
+             *     model are several combinations ("FLUX klein + my VAE"). Copied
+             *     onto `RuntimeSpec.slots` with the automatic files filled in.
+             *     Stored, not validated: the engine checks a combination when it
+             *     loads, and its refusal is shown.
+             */
+            slots?: {
+                [key: string]: components["schemas"]["ImageSlotFiles1"];
+            } | null;
+            /**
+             * Loras
+             * @description For an image model (row 67a): the LoRAs applied to every image
+             *     this profile makes, in order, each with its weight. Any length.
+             *     Copied onto `RuntimeSpec.loras` verbatim.
+             */
+            loras?: components["schemas"]["LoraStackEntry"][] | null;
+            /**
+             * Notes
+             * @description Free text from the operator. Tuning a model is empirical and
+             *     the reasoning evaporates — "OOMs above 24 layers on the
+             *     3090" is worth more later than the flag value it explains.
+             */
+            notes?: string | null;
+            /**
+             * @description The settings builder's record, for a profile it wrote
+             *     (`docs/design/profile-builder.md` §6). **The one field a
+             *     replace does not replace by omission:** absent from a `PUT`
+             *     body keeps the stored record, and only an explicit `null`
+             *     clears it. It is a record of a past measurement rather than
+             *     a setting, and every edit path that writes a whole profile
+             *     would otherwise drop it on the first edit -- where the
+             *     design says an edited profile's numbers are labelled, not
+             *     deleted.
+             */
+            builtBy?: components["schemas"]["schemas-ProfileBuiltBy"] | null;
+        };
+        /**
+         * DownloadSpec
+         * @description What to fetch and where to put it. The file list is explicit
+         *     rather than inferred from the repo: "download the model" has to
+         *     mean something exact by the time it reaches the transfer loop,
+         *     and the catalogue detail response has already grouped the repo
+         *     into candidates whose `files` can be passed straight through.
+         */
+        "schemas-DownloadSpec": {
+            /**
+             * Repo
+             * @description Upstream repo id.
+             */
+            repo: string;
+            /**
+             * Source
+             * @description The `hf_hub` source to fetch from (`CatalogueSource.id`, a
+             *     search result's `hubSource`, LS4). Absent: the first enabled
+             *     `hf_hub` source. Kept on the record, so a resume asks the same
+             *     hub with the same token.
+             */
+            source?: string | null;
+            /**
+             * Revision
+             * @description Resolved to a commit at start and pinned for the life of
+             *     the download, so a resume days later fetches the same bytes
+             *     it began with.
+             * @default main
+             */
+            revision: string | null;
+            /**
+             * Files
+             * @description Repo-relative paths. Every shard of a split candidate, the
+             *     projector if the operator wants vision, and for safetensors
+             *     the sidecars as well as the weights. Take these from
+             *     `CatalogueCandidate.files`, `CatalogueModel.projectors` and
+             *     `CatalogueModel.draftFiles`.
+             */
+            files: string[];
+            /**
+             * Root
+             * @description Which configured model root to write under. Must be one of
+             *     them — this component will not write outside the
+             *     directories the operator nominated. Defaults to the first,
+             *     which is what the `path_list` config type has promised
+             *     since M2.
+             */
+            root?: string | null;
+            /**
+             * Subdirectory
+             * @description Relative destination under `root`, overriding the configured
+             *     layout. Path traversal is rejected; the result must stay
+             *     inside the root.
+             */
+            subdirectory?: string | null;
+            /**
+             * Filename
+             * @description Override the written name of the **single-file** case. Rarely
+             *     wanted: the upstream name is what the operator recognises,
+             *     what the library will call it, and what
+             *     `Runtime.modelAlias` defaults to — plainly-named files are
+             *     the point. Rejected when `files` holds more than one entry,
+             *     because renaming one shard of a set breaks the set.
+             */
+            filename?: string | null;
+            /**
+             * Keepfolders
+             * @description Write each file at its repo path under the destination
+             *     (`unet/diffusion_pytorch_model.safetensors`), not by its name
+             *     alone (row 67a-2). For a folder layout whose parts share names
+             *     (a diffusers folder: a `config.json` in every subfolder), which
+             *     `CatalogueCandidate.keepFolders` says. Off, two files with one
+             *     name are refused before a byte moves, naming both.
+             * @default false
+             */
+            keepFolders: boolean | null;
+            /**
+             * @description A profile to save for the model this download becomes, once it
+             *     is in the Library (row 67a-2): how an image model gets a part
+             *     the Library already holds in another folder
+             *     (`CatalogueCompanionPlan.downloads`). Saved with the same checks
+             *     as `POST /v1/models/{id}/profiles`; a profile of that name
+             *     already on the model is kept unchanged. A failure to save it is
+             *     the download's `message`, never a failed download.
+             */
+            profile?: components["schemas"]["schemas-ModelProfileSpec"] | null;
+        };
         /**
          * PreparationVisionMode
          * @description Where to encode images during inference; off prepares text only.
@@ -6491,6 +6804,11 @@ export interface components {
              * @description What the current phase is doing, for the progress dialog.
              */
             message?: string | null;
+            /**
+             * @description `DownloadSpec.profile`, kept until the model is in the Library
+             *     and the profile is saved (row 67a-2).
+             */
+            profile?: components["schemas"]["schemas-ModelProfileSpec"] | null;
         };
         /**
          * PreparationStatus
@@ -6527,123 +6845,6 @@ export interface components {
              * @description What the engine's own tools warned about.
              */
             warnings?: string[];
-        };
-        /**
-         * ProfileMode
-         * @description What to start a model as: the agent's `RuntimeMode`, with the same
-         *     four values and the same meanings, copied onto
-         *     `RuntimeSpec.mode` like every other launch field. A profile that
-         *     does not say is `auto`, which leaves
-         *     the agent to read the file's header, which is what
-         *     `ModelCapabilities.embedding` and `ModelCapabilities.rerank`
-         *     predict; the other three are the person's override. This
-         *     component never acts on it: it holds no engine knowledge.
-         * @enum {string}
-         */
-        "schemas-ProfileMode": "auto" | "chat" | "embedding" | "reranking";
-        /** ImageSlotFiles1 */
-        ImageSlotFiles1: string;
-        /**
-         * LoraStackEntry
-         * @description One LoRA in an ordered stack (row 67a, Troy 2026-12-08: several at
-         *     once, each with its own weight). The same shape on a profile
-         *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
-         *     composing one into the other is a copy.
-         */
-        LoraStackEntry: {
-            /**
-             * Path
-             * @description The LoRA file, as the library spells it (`LibraryModel.path` of
-             *     an item whose `kind` is `lora`). A node resolves it to its own
-             *     spelling at every spawn.
-             */
-            path: string;
-            /**
-             * Weight
-             * @description How strongly it applies, as the engine takes it: 1.0 is full
-             *     strength, 0 is none, and a negative weight is allowed.
-             * @default 1
-             */
-            weight: number | null;
-        };
-        /**
-         * ProfileBuiltAccuracy
-         * @description The accuracy level the build was asked for; the agent's `ProfileBuildAccuracy`.
-         * @enum {string}
-         */
-        "schemas-ProfileBuiltAccuracy": "max" | "high" | "medium" | "low";
-        /**
-         * ProfileBuiltEvaluationSource
-         * @description The agent's `EvaluationTextSource`. A custom text is identified by the build, never stored.
-         * @enum {string}
-         */
-        "schemas-ProfileBuiltEvaluationSource": "bundled" | "custom";
-        /**
-         * ProfileBuiltBy
-         * @description What the settings builder set on a profile, and what it measured,
-         *     on which machine. The UI compares `flags` with the profile's own
-         *     flags to say which settings the builder set and whether any has
-         *     been edited since; once one has, the measured numbers no longer
-         *     describe the profile and are labelled so.
-         */
-        "schemas-ProfileBuiltBy": {
-            /**
-             * Buildid
-             * @description The agent's `ProfileBuild.id`.
-             */
-            buildId: string;
-            /**
-             * Node
-             * @description The machine it was measured on.
-             */
-            node: string;
-            accuracy: components["schemas"]["schemas-ProfileBuiltAccuracy"];
-            /**
-             * Builtat
-             * Format: date-time
-             */
-            builtAt: string;
-            /**
-             * Engineversion
-             * @description The llama.cpp build it was measured with.
-             */
-            engineVersion?: string | null;
-            /**
-             * Flags
-             * @description The flags the builder set, as it set them: `contextSize`,
-             *     `cacheType`, `flashAttention` when the cache is quantised,
-             *     and `memoryMargin` when a margin was asked for. `gpuLayers`
-             *     is never among them: placement is llama.cpp's at every launch.
-             */
-            flags: {
-                [key: string]: unknown;
-            };
-            /**
-             * Decodetokenspersecond
-             * @description Measured decode speed with an empty context.
-             */
-            decodeTokensPerSecond?: number | null;
-            /**
-             * Deepdepth
-             * @description The context depth of the second measurement (2,048 for every candidate).
-             */
-            deepDepth?: number | null;
-            /** Deepdecodetokenspersecond */
-            deepDecodeTokensPerSecond?: number | null;
-            /**
-             * Graphicsmemorybytes
-             * @description Graphics memory used when the result was loaded to confirm it, where the machine can measure it.
-             */
-            graphicsMemoryBytes?: number | null;
-            /**
-             * Sametoptokenpercent
-             * @description How often the chosen cache picks the same next token as the
-             *     f16 cache on the evaluation text. Null when the f16 cache was
-             *     chosen, since nothing that changes answers was set.
-             */
-            sameTopTokenPercent?: number | null;
-            /** @description Which text the quality measurement used; null when none was made. */
-            evaluationSource?: components["schemas"]["schemas-ProfileBuiltEvaluationSource"] | null;
         };
         /**
          * ModelProfile

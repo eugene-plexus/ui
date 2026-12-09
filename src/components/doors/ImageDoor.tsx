@@ -6,7 +6,9 @@
  * the model, so Send asks once (Troy, 2026-09-28).
  *
  * Editing, streaming and a mask are offered only where the model's
- * listing says it can; the form sends none of them otherwise.
+ * listing says it can; the form sends none of them otherwise. A local
+ * engine's own settings (row 67a-3) sit behind a closed disclosure, its
+ * defaults as placeholders, and only for a model that lists them.
  */
 
 import { useEffect, useRef, useState } from "react";
@@ -21,13 +23,17 @@ import {
 } from "@/lib/doorRequest";
 import {
   EMPTY_IMAGE_DRAFT,
+  EMPTY_LOCAL_DRAFT,
   IMAGE_OUTPUT_FORMATS,
   IMAGE_QUALITIES,
   type ImageDraft,
+  type ImageProgress,
   type ImagesAnswer,
+  type LocalDraft,
   answerFromImages,
   buildEditForm,
   buildGenerateBody,
+  progressWords,
   readImageStream,
 } from "@/lib/imageDoor";
 import type { Model } from "@/lib/types";
@@ -66,6 +72,7 @@ export function ImageDoor({
   const [mask, setMask] = useState<File | null>(null);
   const [pending, setPending] = useState(false);
   const [partials, setPartials] = useState<string[]>([]);
+  const [progress, setProgress] = useState<ImageProgress | null>(null);
   const [answer, setAnswer] = useState<ImagesAnswer | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -82,12 +89,19 @@ export function ImageDoor({
   const canEdit = flags?.image_edits === true;
   const canStream = flags?.image_streaming === true;
   const canMask = canEdit && flags?.image_mask === true;
+  const localOptions = flags?.image_local ?? null;
   // What is sent: only the choices this model offers.
   const effective: ImageDraft = {
     ...draft,
     mode: draft.mode === "edit" && canEdit ? "edit" : "generate",
     stream: draft.stream && canStream,
+    local: localOptions ? (draft.local ?? EMPTY_LOCAL_DRAFT) : EMPTY_LOCAL_DRAFT,
+    progress: localOptions?.progress === true,
   };
+  const local = draft.local ?? EMPTY_LOCAL_DRAFT;
+  const setLocal = (values: Partial<LocalDraft>) =>
+    setDraft({ ...draft, local: { ...local, ...values } });
+  const defaults = localOptions?.defaults;
   const editing = effective.mode === "edit";
   const path = editing ? "/v1/images/edits" : "/v1/images/generations";
   const built = editing
@@ -107,6 +121,7 @@ export function ImageDoor({
     setError(null);
     setAnswer(null);
     setPartials([]);
+    setProgress(null);
     const started = performance.now();
     try {
       const response = await sendToDoor(transport, path, payload, next, {
@@ -126,6 +141,7 @@ export function ImageDoor({
           () => {
             next.firstByteMs ??= Math.round(performance.now() - started);
           },
+          setProgress,
         );
       } else {
         const text = await response.text();
@@ -147,6 +163,7 @@ export function ImageDoor({
       next.elapsedMs = Math.round(performance.now() - started);
       setReport(next);
       setPending(false);
+      setProgress(null);
       abortRef.current = null;
     }
   }
@@ -256,6 +273,112 @@ export function ImageDoor({
             className={textareaClass}
           />
         </label>
+        {localOptions && (
+          <details
+            data-testid="image-local"
+            open={Object.values(local).some((v) => v.trim() !== "") || undefined}
+            className="rounded-[var(--radius)] border border-[color:var(--border)] p-3"
+          >
+            <summary className="cursor-pointer text-sm">Engine settings</summary>
+            <div className="mt-3 flex flex-col gap-3">
+              <label className={fieldLabel}>
+                <span className="text-[color:var(--muted)]">Leave out of the picture</span>
+                <textarea
+                  data-testid="image-negative"
+                  value={local.negativePrompt}
+                  onChange={(e) => setLocal({ negativePrompt: e.target.value })}
+                  placeholder={defaults?.negative_prompt ?? ""}
+                  rows={2}
+                  className={textareaClass}
+                />
+              </label>
+              <div className="flex flex-wrap items-end gap-3">
+                <label className={fieldLabel}>
+                  <span className="text-[color:var(--muted)]">Steps</span>
+                  <input
+                    data-testid="image-steps"
+                    value={local.steps}
+                    onChange={(e) => setLocal({ steps: e.target.value })}
+                    placeholder={defaults?.steps != null ? String(defaults.steps) : ""}
+                    inputMode="numeric"
+                    className={`${inputClass} w-20`}
+                  />
+                </label>
+                <label className={fieldLabel}>
+                  <span className="text-[color:var(--muted)]">Guidance</span>
+                  <input
+                    data-testid="image-cfg"
+                    value={local.cfg}
+                    onChange={(e) => setLocal({ cfg: e.target.value })}
+                    placeholder={defaults?.cfg != null ? String(defaults.cfg) : ""}
+                    inputMode="decimal"
+                    className={`${inputClass} w-20`}
+                  />
+                </label>
+                <label className={fieldLabel}>
+                  <span className="text-[color:var(--muted)]">Seed</span>
+                  <input
+                    data-testid="image-seed"
+                    value={local.seed}
+                    onChange={(e) => setLocal({ seed: e.target.value })}
+                    placeholder="random"
+                    inputMode="numeric"
+                    className={`${inputClass} w-32`}
+                  />
+                </label>
+                <label className={fieldLabel}>
+                  <span className="text-[color:var(--muted)]">Sampler</span>
+                  <select
+                    data-testid="image-sampler"
+                    value={local.sampler}
+                    onChange={(e) => setLocal({ sampler: e.target.value })}
+                    className={inputClass}
+                  >
+                    <option value="">
+                      {defaults?.sampler ? `default (${defaults.sampler})` : "default"}
+                    </option>
+                    {(localOptions.samplers ?? []).map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                <label className={fieldLabel}>
+                  <span className="text-[color:var(--muted)]">Scheduler</span>
+                  <select
+                    data-testid="image-scheduler"
+                    value={local.scheduler}
+                    onChange={(e) => setLocal({ scheduler: e.target.value })}
+                    className={inputClass}
+                  >
+                    <option value="">
+                      {defaults?.scheduler ? `default (${defaults.scheduler})` : "default"}
+                    </option>
+                    {(localOptions.schedulers ?? []).map((name) => (
+                      <option key={name} value={name}>
+                        {name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+                {editing && (
+                  <label className={fieldLabel}>
+                    <span className="text-[color:var(--muted)]">Strength (0 to 1)</span>
+                    <input
+                      data-testid="image-strength"
+                      value={local.strength}
+                      onChange={(e) => setLocal({ strength: e.target.value })}
+                      placeholder={defaults?.strength != null ? String(defaults.strength) : ""}
+                      inputMode="decimal"
+                      className={`${inputClass} w-20`}
+                    />
+                  </label>
+                )}
+              </div>
+            </div>
+          </details>
+        )}
         {editing && (
           <div className="flex flex-wrap gap-4">
             <label className={fieldLabel}>
@@ -303,6 +426,15 @@ export function ImageDoor({
             </button>
           )}
         </div>
+        {pending && progress && (
+          <p
+            role="status"
+            data-testid="image-progress"
+            className="text-sm text-[color:var(--muted)]"
+          >
+            {progressWords(progress)}
+          </p>
+        )}
         {error && (
           <p role="alert" data-testid="image-error" className={errorClass}>
             {error}
