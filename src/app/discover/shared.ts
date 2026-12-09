@@ -37,6 +37,26 @@ export const FILTER_LABEL: Record<LevelFilter, string> = {
   "": "Everything",
 };
 
+/**
+ * Which kind of model the search asks the hub for (row 67a-2). `""` is the
+ * search as it always was; image models are the hub's text-to-image and
+ * image-to-image tasks; LoRAs are image LoRAs (the hub's `lora` tag).
+ */
+export type KindFilter = "" | "images" | "loras";
+
+export const KIND_LABEL: Record<KindFilter, string> = {
+  "": "All kinds",
+  images: "Image models",
+  loras: "Image LoRAs",
+};
+
+/** The search fields a kind adds. */
+export function kindQuery(kind: KindFilter): { task?: "image_generation"; kind?: "lora" } {
+  if (kind === "images") return { task: "image_generation" };
+  if (kind === "loras") return { task: "image_generation", kind: "lora" };
+  return {};
+}
+
 /** What "approximate" means on a search row. */
 export const ROW_GUESS =
   "Judged from the hub's listing, not from this repo's files. Open it for each version's answer.";
@@ -50,6 +70,7 @@ export interface DiscoverPrefs {
    * visit, so it mostly holds the old default rather than a choice (LS4). */
   chosenLevel?: LevelFilter;
   sort?: CatalogueSort;
+  kind?: KindFilter;
 }
 
 /**

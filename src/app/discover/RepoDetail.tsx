@@ -28,6 +28,7 @@ import type {
 } from "@/lib/types";
 
 import { CandidateTable, DraftPairing, OtherFiles, VisionPairing } from "./CandidateTable";
+import { ImageParts } from "./ImageParts";
 import { CANDIDATE_GUESS, groupDraftFiles, smallButton, type DraftKind } from "./shared";
 
 /**
@@ -337,6 +338,12 @@ export function RepoDetail({
   const projectorFile = projectors.find((p) => p.path === projector) ?? null;
 
   const warnings = (detail.warnings ?? []).filter((w) => !w.includes("listed under `projectors`"));
+  // Row 67a-2: an image model's versions download with their parts.
+  const imageCandidates = detail.candidates.filter(
+    (c) => c.task === "image_generation" && c.kind !== "lora",
+  );
+  const firstImage =
+    imageCandidates.find((c) => c.label === detail.recommended?.label) ?? imageCandidates[0];
 
   /** What the Download button fetches, said on the button. */
   const downloadLabel = (candidate: CatalogueCandidate) => {
@@ -380,7 +387,17 @@ export function RepoDetail({
         <h2 className="font-ui text-base font-semibold">{detail.name ?? detail.repo}</h2>
         <p className="text-sm text-[color:var(--muted)]">
           {detail.owner}
-          {detail.license && <> · {detail.license}</>}
+          {detail.licenseLink ? (
+            <>
+              {" "}
+              ·{" "}
+              <a href={detail.licenseLink} target="_blank" rel="noreferrer" className="underline">
+                {detail.licenseName ?? detail.license ?? "licence"}
+              </a>
+            </>
+          ) : (
+            (detail.licenseName ?? detail.license) && <> · {detail.licenseName ?? detail.license}</>
+          )}
           {detail.parameters != null && <> · {(detail.parameters / 1e9).toFixed(1)}B parameters</>}
           {detail.architecture && <> · {detail.architecture}</>}
           {detail.contextLength != null && (
@@ -461,6 +478,20 @@ export function RepoDetail({
           {warning}
         </p>
       ))}
+
+      {firstImage && (
+        <ImageParts
+          repo={repo}
+          source={source}
+          revision={detail.resolvedCommit ?? detail.revision ?? "main"}
+          candidates={imageCandidates}
+          initial={firstImage}
+          lists={lists}
+          budget={budget}
+          node={node}
+          onDownloadStarted={onDownloadStarted}
+        />
+      )}
 
       {detail.chatTemplate === false && (
         <div

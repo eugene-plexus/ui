@@ -134,9 +134,16 @@ export function fitLine(v: EngineVerdict, name: (e: string) => string): string |
 /** The lists of models the node's engines publish as supported (LS4), as
  * the Library's search takes them: sent like `accepts`, so it calls no agent. */
 export function engineLists(engines: EngineDescriptor[]): EngineModelList[] {
+  // Row 67a-2: an engine's model recipes ride along (stable-diffusion.cpp's,
+  // read by the agent from the installed build), so the Library can name an
+  // image model's parts.
   return engines
-    .filter((e) => (e.supportedModels ?? []).length > 0)
-    .map((e) => ({ engine: e.engine, models: e.supportedModels ?? [] }));
+    .filter((e) => (e.supportedModels ?? []).length > 0 || (e.recipes ?? []).length > 0)
+    .map((e) => ({
+      engine: e.engine,
+      models: e.supportedModels ?? [],
+      ...((e.recipes ?? []).length > 0 ? { recipes: e.recipes } : {}),
+    }));
 }
 
 /**

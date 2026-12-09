@@ -348,6 +348,14 @@ export type CatalogueFile = LibraryComponents["schemas"]["CatalogueFile"];
 export type CatalogueRecommendation = LibraryComponents["schemas"]["CatalogueRecommendation"];
 export type CatalogueCard = LibraryComponents["schemas"]["CatalogueCard"];
 export type CataloguePreflight = LibraryComponents["schemas"]["CataloguePreflight"];
+// Row 67a-2: an image model's parts, planned before the download.
+export type CatalogueCompanionRequest = LibraryComponents["schemas"]["CatalogueCompanionRequest"];
+export type CatalogueCompanionPlan = LibraryComponents["schemas"]["CatalogueCompanionPlan"];
+export type CatalogueCompanionSlot = LibraryComponents["schemas"]["CatalogueCompanionSlot"];
+export type CatalogueCompanionOffer = LibraryComponents["schemas"]["CatalogueCompanionOffer"];
+export type CatalogueLicense = LibraryComponents["schemas"]["CatalogueLicense"];
+export type ModelTask = LibraryComponents["schemas"]["ModelTask"];
+export type LibraryItemKind = LibraryComponents["schemas"]["LibraryItemKind"];
 export type AlreadyOwned = LibraryComponents["schemas"]["AlreadyOwned"];
 
 // The starter set (S6). One entry per size class, scored against one

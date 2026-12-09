@@ -168,6 +168,18 @@ describe("the sources list's helpers (LS4)", () => {
     ]);
   });
 
+  it("sends an engine's recipes, so the Library can name an image model's parts", () => {
+    const recipe = { id: "flux1-dev", name: "FLUX.1 dev", slots: [{ id: "vae" }] };
+    const sd = {
+      engine: "sd_cpp",
+      available: true,
+      modelFormats: ["gguf"],
+      accepts: [],
+      recipes: [recipe],
+    } as unknown as EngineDescriptor;
+    expect(engineLists([llama, sd])).toEqual([{ engine: "sd_cpp", models: [], recipes: [recipe] }]);
+  });
+
   it("Works here now is the default only where a hub's model runs as it is", () => {
     expect(runsHubModelsAsTheyAre([llama, strata])).toBe(true);
     // Strata loads only what it prepared, or prepares first: not as it is.

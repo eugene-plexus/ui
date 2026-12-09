@@ -12,10 +12,12 @@ import { RepoDetail } from "./RepoDetail";
 import { ContextControl, EmptyDetail, HardwareSummary, ResultsList } from "./ResultsList";
 import {
   FILTER_LABEL,
+  KIND_LABEL,
   selectClass,
   selectionKey,
   selectionOf,
   SORT_LABEL,
+  type KindFilter,
   type LevelFilter,
 } from "./shared";
 import { useDiscoverState } from "./useDiscoverState";
@@ -73,6 +75,8 @@ function DiscoverPageInner() {
     setChosenLevel,
     sort,
     setSort,
+    kind,
+    setKind,
     results,
     statuses,
     searching,
@@ -135,6 +139,18 @@ function DiscoverPageInner() {
             {(["works_here", "other_engine", ""] as LevelFilter[]).map((value) => (
               <option key={value} value={value}>
                 {FILTER_LABEL[value]}
+              </option>
+            ))}
+          </select>
+          <select
+            value={kind}
+            onChange={(event) => setKind(event.target.value as KindFilter)}
+            className={selectClass}
+            aria-label="Which kind of model"
+          >
+            {(Object.keys(KIND_LABEL) as KindFilter[]).map((value) => (
+              <option key={value} value={value}>
+                {KIND_LABEL[value]}
               </option>
             ))}
           </select>
