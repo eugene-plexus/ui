@@ -1487,3 +1487,241 @@ describe("the Search models shelf (MR3)", () => {
     );
   });
 });
+
+describe("image models and their parts (row 67a-2)", () => {
+  const IMAGE_REPO = "q/Z-GGUF";
+  const RECIPE = {
+    id: "z-image",
+    name: "Z-Image",
+    repoId: "pub/Z",
+    slots: [
+      { id: "diffusion_model", required: true },
+      { id: "llm", required: true, label: "Qwen 3 Text Encoder" },
+      { id: "vae" },
+    ],
+    requiredAny: [["vae", "tae"]],
+    build: "master-1206-baf0da0",
+  };
+  const ENGINES = [
+    {
+      engine: "sd_cpp",
+      available: true,
+      modelFormats: ["gguf", "safetensors"],
+      accepts: [{ format: "gguf", task: "image_generation" }],
+      recipes: [RECIPE],
+    },
+  ];
+  const CANDIDATE = {
+    label: "Q4_0",
+    format: "gguf",
+    task: "image_generation",
+    files: [{ path: "z-Q4_0.gguf", sizeBytes: 3_000_000_000, role: "weights" }],
+    sizeBytes: 3_000_000_000,
+  };
+  const VAE_HELD = {
+    id: "library:vae1",
+    origin: "library",
+    modelId: "vae1",
+    path: "/models/parts/ae.safetensors",
+    sizeBytes: 160_000_000,
+  };
+  const VAE_HERE = {
+    id: "same_repo:q/Z-GGUF:vae/ae.safetensors",
+    origin: "same_repo",
+    repo: IMAGE_REPO,
+    file: { path: "vae/ae.safetensors", sizeBytes: 160_000_000, role: "vae" },
+    sizeBytes: 160_000_000,
+  };
+  const LLM = {
+    id: "hub_search:u/Qwen3-4B-GGUF:Qwen3-4B-Q4_K_M.gguf",
+    origin: "hub_search",
+    repo: "u/Qwen3-4B-GGUF",
+    file: { path: "Qwen3-4B-Q4_K_M.gguf", sizeBytes: 2_500_000_000, role: "text_encoder" },
+    sizeBytes: 2_500_000_000,
+    note: "found by a hub search for Qwen 3 4B; the engine checks it when it loads",
+  };
+
+  function planFor(choose: Record<string, string> | undefined) {
+    const vae = choose?.vae ?? VAE_HELD.id;
+    const fromLibrary = vae === VAE_HELD.id;
+    return {
+      repo: IMAGE_REPO,
+      layout: "diffusion",
+      recipe: {
+        engine: "sd_cpp",
+        id: "z-image",
+        name: "Z-Image",
+        repoId: "pub/Z",
+        matchedBy: "base_model",
+      },
+      slots: [
+        {
+          id: "llm",
+          label: "Qwen 3 Text Encoder",
+          kind: "text_encoder",
+          required: true,
+          bundled: false,
+          offers: [LLM],
+          chosen: LLM.id,
+        },
+        {
+          id: "vae",
+          kind: "vae",
+          required: true,
+          anyOf: ["tae"],
+          bundled: false,
+          offers: [VAE_HELD, VAE_HERE],
+          chosen: vae,
+        },
+      ],
+      downloads: [
+        {
+          repo: IMAGE_REPO,
+          revision: "main",
+          files: fromLibrary ? ["z-Q4_0.gguf"] : ["z-Q4_0.gguf", "vae/ae.safetensors"],
+          subdirectory: IMAGE_REPO,
+          ...(fromLibrary
+            ? {
+                profile: {
+                  name: "Library parts",
+                  engine: "sd_cpp",
+                  slots: { vae: VAE_HELD.path },
+                },
+              }
+            : {}),
+        },
+        {
+          repo: "u/Qwen3-4B-GGUF",
+          revision: "main",
+          files: ["Qwen3-4B-Q4_K_M.gguf"],
+          subdirectory: IMAGE_REPO,
+        },
+      ],
+      licenses: [
+        { repo: IMAGE_REPO, license: "apache-2.0" },
+        {
+          repo: "u/Qwen3-4B-GGUF",
+          license: "other",
+          licenseName: "qwen-research",
+          licenseLink: "https://example.com/LICENSE",
+        },
+      ],
+      warnings: [],
+    };
+  }
+
+  beforeEach(() => {
+    handlers.set("GET agent/v1/engines", () => ok({ engines: ENGINES }));
+    handlers.set("POST library/v1/catalogue/search", () =>
+      ok({ results: [{ repo: IMAGE_REPO, name: "Z GGUF", owner: "q" }] }),
+    );
+    handlers.set("GET library/v1/catalogue/model", () =>
+      ok({
+        repo: IMAGE_REPO,
+        name: "Z GGUF",
+        owner: "q",
+        license: "apache-2.0",
+        candidates: [CANDIDATE],
+        projectors: [],
+        draftFiles: [],
+        otherFiles: [],
+        warnings: [],
+        resolvedCommit: "abc1234",
+      }),
+    );
+    handlers.set("POST library/v1/catalogue/companions", (_params, body) =>
+      ok(planFor((body as { choose?: Record<string, string> }).choose)),
+    );
+    let n = 0;
+    handlers.set("POST library/v1/downloads", () => ({ status: 202, body: { id: `d${++n}` } }));
+  });
+
+  async function openImageRepo() {
+    render(<DiscoverPage />);
+    const row = await screen.findByRole("button", { name: /Z GGUF/ }, { timeout: 5000 });
+    await act(async () => {
+      fireEvent.click(row);
+    });
+    return screen.findByTestId("image-parts", {}, { timeout: 5000 });
+  }
+
+  it("the kind filter asks the hub for image models, then for image LoRAs", async () => {
+    render(<DiscoverPage />);
+    const kind = await screen.findByLabelText("Which kind of model", {}, { timeout: 5000 });
+    await act(async () => {
+      fireEvent.change(kind, { target: { value: "images" } });
+    });
+    await waitFor(() =>
+      expect(lastQuery("library/v1/catalogue/search").get("task")).toBe("image_generation"),
+    );
+    expect(lastQuery("library/v1/catalogue/search").get("kind")).toBeNull();
+    await act(async () => {
+      fireEvent.change(kind, { target: { value: "loras" } });
+    });
+    await waitFor(() => expect(lastQuery("library/v1/catalogue/search").get("kind")).toBe("lora"));
+    expect(lastQuery("library/v1/catalogue/search").get("task")).toBe("image_generation");
+  });
+
+  it("plans the parts with the engine's recipes, shows each and the licences", async () => {
+    const parts = await openImageRepo();
+    await within(parts).findByTestId("image-part-llm", {}, { timeout: 5000 });
+    const sent = [...seen].reverse().find((r) => r.path === "library/v1/catalogue/companions")!;
+    expect(sent.body).toMatchObject({
+      repo: IMAGE_REPO,
+      revision: "abc1234",
+      files: ["z-Q4_0.gguf"],
+      engines: [{ engine: "sd_cpp", recipes: [RECIPE] }],
+    });
+    expect(within(parts).getByTestId("image-parts-source").textContent).toContain("Z-Image");
+    const llm = within(parts).getByLabelText(
+      "File for the Qwen 3 Text Encoder",
+    ) as HTMLSelectElement;
+    expect(llm.value).toBe(LLM.id);
+    expect(within(parts).getByText(/found by a hub search for Qwen 3 4B/)).toBeTruthy();
+    const vae = within(parts).getByLabelText("File for the VAE") as HTMLSelectElement;
+    expect(vae.value).toBe(VAE_HELD.id);
+    expect(vae.selectedOptions[0]!.textContent).toContain("in your Library");
+    const licences = within(parts).getByTestId("image-parts-licences");
+    expect(licences.textContent).toContain("apache-2.0");
+    expect(within(licences).getByRole("link", { name: "qwen-research" })).toBeTruthy();
+    // The model and the encoder; the Library's VAE is not fetched again.
+    expect(within(parts).getByTestId("image-parts-download").textContent).toBe(
+      "Download 2 files, 5.50 GB",
+    );
+  });
+
+  it("one click starts every download of the set, in order", async () => {
+    const parts = await openImageRepo();
+    const button = await within(parts).findByText(/Download 2 files/, {}, { timeout: 5000 });
+    await act(async () => {
+      fireEvent.click(button);
+    });
+    // Only the POSTs carry a body; the list's GETs do not.
+    const posts = () => seen.filter((r) => r.path === "library/v1/downloads" && r.body);
+    await waitFor(() => expect(posts()).toHaveLength(2));
+    const posted = posts().map((r) => r.body);
+    expect(posted).toEqual(planFor(undefined).downloads);
+    expect(within(parts).getByTestId("image-parts-download").textContent).toBe("Downloading");
+  });
+
+  it("choosing another file for a part re-plans with that choice", async () => {
+    const parts = await openImageRepo();
+    const vae = (await within(parts).findByLabelText(
+      "File for the VAE",
+      {},
+      { timeout: 5000 },
+    )) as HTMLSelectElement;
+    await act(async () => {
+      fireEvent.change(vae, { target: { value: VAE_HERE.id } });
+    });
+    await waitFor(() => {
+      const last = [...seen].reverse().find((r) => r.path === "library/v1/catalogue/companions")!;
+      expect(last.body).toMatchObject({ choose: { vae: VAE_HERE.id } });
+    });
+    await waitFor(() =>
+      expect(within(parts).getByTestId("image-parts-download").textContent).toBe(
+        "Download 3 files, 5.66 GB",
+      ),
+    );
+  });
+});

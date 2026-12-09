@@ -363,8 +363,17 @@ export interface paths {
          *     routed only to one). The response is Server-Sent Events:
          *
          *     - `event: partial`: `data` is an `ImagePartial`, one partial render;
+         *     - `event: progress`: `data` is an `ImageProgress`, sent only when
+         *       `local.progress` asked for it (row 67a-3);
          *     - `event: done`: `data` is the final `ImageResponse`;
          *     - `event: error`: `data` is a `Problem`.
+         *
+         *     A local image engine (row 67a-3) runs the job on
+         *     stable-diffusion.cpp's native `/sdcpp/v1/img_gen` and polls it, so
+         *     its previews are the partial renders. A request with a LoRA stack
+         *     goes to the engine's OpenAI-shaped route instead, the only one
+         *     that opens a LoRA by its path: there it gives no partials and no
+         *     progress, only `done`.
          *
          *     **A failure before the first event is a status code**, as for
          *     `/v1/generate/stream`; after it, only an `error` event. A backend
@@ -1332,8 +1341,62 @@ export interface components {
             mask?: components["schemas"]["ImageData"];
             /** @description For `/v1/image/stream`, how many partial renders to ask for. */
             partialImages?: number;
+            local?: components["schemas"]["LocalImageRequest"];
             /** Format: uuid */
             requestId?: string;
+        };
+        /**
+         * @description Settings for a local image engine, from the gateway's
+         *     `x_eugene_plexus.image` (row 67a-3). Taken only by a model whose
+         *     listing carries `capabilities.image.local`; any other refuses it
+         *     (400). A field left out takes the engine's default for the loaded
+         *     model.
+         */
+        LocalImageRequest: {
+            negativePrompt?: string;
+            steps?: number;
+            cfg?: number;
+            /** @description Left out, or -1, is a new random seed. */
+            seed?: number;
+            sampler?: string;
+            scheduler?: string;
+            strength?: number;
+            /**
+             * @description Library paths, as the Library spells them; the gateway has
+             *     checked each is a Library item of kind `lora`. This driver
+             *     opens each through the node's own spelling of the Library
+             *     folder it lies in (`imageLibraryFolders`, set by the agent)
+             *     and refuses one that lies in none, or that is not a
+             *     `.safetensors`, `.sft` or `.gguf` file there.
+             */
+            loras?: components["schemas"]["LoraStackEntry"][];
+            loraMode?: components["schemas"]["LoraStackMode"];
+            /**
+             * @description On `/v1/image/stream`, also send `progress` events.
+             * @default false
+             */
+            progress: boolean;
+        };
+        /**
+         * @description * `add` — the request's LoRAs come after the runtime's stack.
+         *     * `replace` — only the request's LoRAs apply.
+         * @default add
+         * @enum {string}
+         */
+        LoraStackMode: "add" | "replace";
+        /**
+         * @description A `progress` event on `/v1/image/stream` (row 67a-3): the engine's
+         *     own job progress, as stable-diffusion.cpp reports it.
+         */
+        ImageProgress: {
+            stage: string;
+            step?: number | null;
+            steps?: number | null;
+            unit?: string | null;
+            /** @description sd.cpp's `pass`, from 1; 0 before sampling starts. */
+            samplingPass?: number;
+            elapsedMs?: number;
+            queuePosition?: number;
         };
         ImageData: {
             /** @description The image's bytes, base64, no `data:` prefix. */
@@ -2446,6 +2509,39 @@ export interface components {
              *     absent: the backend checks the size itself.
              */
             sizeMultiple?: number | null;
+            /**
+             * @description Present only for a local image engine (row 67a-3): it takes
+             *     `ImageRequest.local`. Absent everywhere else, which refuses it.
+             */
+            local?: components["schemas"]["LocalImageCapabilities"];
+        };
+        /**
+         * @description What a local image engine takes in `ImageRequest.local`, read from
+         *     the engine for the loaded model (stable-diffusion.cpp's
+         *     `GET /sdcpp/v1/capabilities`): its own sampler and scheduler names
+         *     and its recipe's defaults. No list of ours.
+         */
+        LocalImageCapabilities: {
+            defaults?: components["schemas"]["LocalImageDefaults"];
+            samplers?: string[];
+            schedulers?: string[];
+            /** @description Whether `ImageRequest.local.loras` is taken. */
+            loras?: boolean;
+            /** @description Whether `/v1/image/stream` can send `progress` events. */
+            progress?: boolean;
+            maxWidth?: number;
+            maxHeight?: number;
+        };
+        /** @description The engine's defaults for the loaded model, from its recipe where it has one. */
+        LocalImageDefaults: {
+            negativePrompt?: string;
+            steps?: number;
+            cfg?: number;
+            sampler?: string;
+            scheduler?: string;
+            strength?: number;
+            width?: number;
+            height?: number;
         };
         /**
          * @description Driver self-description, and the gateway's only source of truth
@@ -2922,6 +3018,26 @@ export interface components {
          * @enum {string}
          */
         SpeechFormat: "mp3" | "opus" | "aac" | "flac" | "wav" | "pcm";
+        /**
+         * @description One LoRA in an ordered stack (row 67a, Troy 2026-12-08: several at
+         *     once, each with its own weight). The same shape on a profile
+         *     (`ModelProfileSpec.loras`) and a runtime (`RuntimeSpec.loras`), so
+         *     composing one into the other is a copy.
+         */
+        LoraStackEntry: {
+            /**
+             * @description The LoRA file, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora`). A node resolves it to its own
+             *     spelling at every spawn.
+             */
+            path: string;
+            /**
+             * @description How strongly it applies, as the engine takes it: 1.0 is full
+             *     strength, 0 is none, and a negative weight is allowed.
+             * @default 1
+             */
+            weight: number;
+        };
         /**
          * @description Current effective config values, keyed by `ConfigField.key`: a
          *     field with a `default` and no saved value reads as the default.

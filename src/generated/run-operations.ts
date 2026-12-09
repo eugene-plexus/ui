@@ -479,6 +479,11 @@ export interface components {
              * @description What the current phase is doing, for the progress dialog.
              */
             message?: string | null;
+            /**
+             * @description `DownloadSpec.profile`, kept until the model is in the Library
+             *     and the profile is saved (row 67a-2).
+             */
+            profile?: components["schemas"]["ModelProfileSpec"] | null;
         };
         /** DownloadFile */
         DownloadFile: {
@@ -581,6 +586,27 @@ export interface components {
              *     because renaming one shard of a set breaks the set.
              */
             filename?: string | null;
+            /**
+             * Keepfolders
+             * @description Write each file at its repo path under the destination
+             *     (`unet/diffusion_pytorch_model.safetensors`), not by its name
+             *     alone (row 67a-2). For a folder layout whose parts share names
+             *     (a diffusers folder: a `config.json` in every subfolder), which
+             *     `CatalogueCandidate.keepFolders` says. Off, two files with one
+             *     name are refused before a byte moves, naming both.
+             * @default false
+             */
+            keepFolders: boolean | null;
+            /**
+             * @description A profile to save for the model this download becomes, once it
+             *     is in the Library (row 67a-2): how an image model gets a part
+             *     the Library already holds in another folder
+             *     (`CatalogueCompanionPlan.downloads`). Saved with the same checks
+             *     as `POST /v1/models/{id}/profiles`; a profile of that name
+             *     already on the model is kept unchanged. A failure to save it is
+             *     the download's `message`, never a failed download.
+             */
+            profile?: components["schemas"]["ModelProfileSpec"] | null;
         };
         /**
          * DownloadState
@@ -1595,6 +1621,181 @@ export interface components {
             createdAt?: string | null;
             /** Updatedat */
             updatedAt?: string | null;
+        };
+        /**
+         * ModelProfileSpec
+         * @description Declarative half of a profile — launch settings and generation
+         *     defaults for one model. Used for create and replace bodies.
+         *
+         *     Launch field names match `RuntimeSpec`, on purpose:
+         *     composing a profile into a runtime declaration is a copy, not a
+         *     translation, which is what lets the launch flow live in the
+         *     caller and keep this component free of engine knowledge.
+         */
+        ModelProfileSpec: {
+            /**
+             * Name
+             * @description Operator-supplied label, unique per model — "long context",
+             *     "cpu only", "gpu 1". Names rather than numbers because the
+             *     reason a profile exists is the thing worth remembering about
+             *     it.
+             */
+            name: string;
+            /**
+             * Default
+             * @description The profile offered first when launching this model.
+             *     Its maxTokens, temperature, topP, topK and minP also supply
+             *     omitted generation parameters at the gateway, without
+             *     restarting an existing runtime. Explicit request values
+             *     always win.
+             *     Setting it clears the flag on whichever profile held it; the
+             *     first profile saved for a model gets it whether it asks or
+             *     not.
+             * @default false
+             */
+            default: boolean | null;
+            /**
+             * Authorsampling
+             * @description Use the model author's sampling where this default profile
+             *     and the request set none. Absent means true, including for
+             *     stored profiles; no storage migration is needed. Author
+             *     values also apply when the model has no profile. False skips
+             *     author values, so the gateway uses its own defaults where
+             *     the request and profile set none.
+             * @default true
+             */
+            authorSampling: boolean | null;
+            /**
+             * Maxtokens
+             * @description Maximum output tokens when the request omits a limit. Absent uses the gateway default.
+             */
+            maxTokens?: number | null;
+            /**
+             * Temperature
+             * @description Sampling temperature when omitted by the caller. Zero is an explicit value.
+             */
+            temperature?: number | null;
+            /**
+             * Topp
+             * @description Nucleus sampling cutoff when omitted by the caller. Absent uses enabled author values, then the gateway default.
+             */
+            topP?: number | null;
+            /**
+             * Topk
+             * @description Sample from only the K most likely tokens when omitted by
+             *     the caller; 0 disables the cut. Absent uses enabled author
+             *     values, then the gateway default.
+             */
+            topK?: number | null;
+            /**
+             * Minp
+             * @description Discard tokens less likely than this fraction of the most
+             *     likely token when omitted by the caller. Absent uses enabled
+             *     author values, then the gateway default.
+             */
+            minP?: number | null;
+            /**
+             * @description Which engine these flags are written for. Flags are not
+             *     portable between engines, so a profile is only ever offered
+             *     for the engine it names — and a model whose format no
+             *     installed engine can load has nowhere to use one at all. The
+             *     engine side of that answer is
+             *     `EngineDescriptor.modelFormats` on the agent.
+             */
+            engine: components["schemas"]["EngineKind"];
+            /**
+             * @description What to start the model as: `auto` (absent means the same) lets
+             *     the agent read the file's header, which
+             *     `capabilities.embedding` and `capabilities.rerank` on the model
+             *     predict; `chat`, `embedding` and `reranking` are the person's
+             *     override for a file whose header misleads. Copied onto
+             *     `RuntimeSpec.mode` verbatim, and spelled the same on purpose.
+             *     Only a llama.cpp profile acts on the last two.
+             */
+            mode?: components["schemas"]["ProfileMode"] | null;
+            /**
+             * Flags
+             * @description Curated engine flags, keyed by the field names in the
+             *     adapter's `flagSchema` — context size, GPU layers, batch
+             *     size, parallel slots. Copied onto `RuntimeSpec.flags`
+             *     verbatim.
+             *
+             *     Strata's keys are `speedProjection` (`SpeedProjectionMode`),
+             *     `gpus` (`StrataGpuSelection`) and `layerSplit`
+             *     (`StrataLayerSplit`). Preparation uses the same choices in
+             *     `PreparationIntent`, with defaults off, automatic single-card
+             *     selection and auto boundaries. Omitted profile flags preserve
+             *     the prepared configuration's values. The projection changes
+             *     answers when on and is experimental. A saved profile is intent,
+             *     not evidence of the applied launch.
+             *
+             *     **Stored, not validated.** The validator is the agent's
+             *     adapter schema, at runtime-creation time. A profile is
+             *     allowed to be wrong; the runtime that uses it is not, and
+             *     that is where an unknown key becomes a 400. Validating in
+             *     both places would mean two copies of engine knowledge and
+             *     one of them going stale.
+             */
+            flags?: {
+                [key: string]: unknown;
+            } | null;
+            /**
+             * Extraargs
+             * @description Verbatim extra arguments, for the long tail a curated
+             *     surface always misses. `--lora` lives here, which is why
+             *     adapters are not modelled as their own thing yet.
+             */
+            extraArgs?: string[] | null;
+            /**
+             * Env
+             * @description Extra environment for the engine process. This is where
+             *     `CUDA_VISIBLE_DEVICES` goes, and therefore where the
+             *     two-replicas-on-two-GPUs case comes from: the same profile
+             *     twice with a different device pinned. It is also the
+             *     strongest argument for profiles being plural.
+             */
+            env?: {
+                [key: string]: string;
+            } | null;
+            /**
+             * Slots
+             * @description For an image model (row 67a): the file the person chose for each
+             *     slot, over the automatic one (`ImageModelDetail.slots`). A slot
+             *     not named keeps the automatic file. Several profiles of one
+             *     model are several combinations ("FLUX klein + my VAE"). Copied
+             *     onto `RuntimeSpec.slots` with the automatic files filled in.
+             *     Stored, not validated: the engine checks a combination when it
+             *     loads, and its refusal is shown.
+             */
+            slots?: {
+                [key: string]: components["schemas"]["ImageSlotFiles1"];
+            } | null;
+            /**
+             * Loras
+             * @description For an image model (row 67a): the LoRAs applied to every image
+             *     this profile makes, in order, each with its weight. Any length.
+             *     Copied onto `RuntimeSpec.loras` verbatim.
+             */
+            loras?: components["schemas"]["LoraStackEntry"][] | null;
+            /**
+             * Notes
+             * @description Free text from the operator. Tuning a model is empirical and
+             *     the reasoning evaporates — "OOMs above 24 layers on the
+             *     3090" is worth more later than the flag value it explains.
+             */
+            notes?: string | null;
+            /**
+             * @description The settings builder's record, for a profile it wrote
+             *     (`docs/design/profile-builder.md` §6). **The one field a
+             *     replace does not replace by omission:** absent from a `PUT`
+             *     body keeps the stored record, and only an explicit `null`
+             *     clears it. It is a record of a past measurement rather than
+             *     a setting, and every edit path that writes a whole profile
+             *     would otherwise drop it on the first edit -- where the
+             *     design says an edited profile's numbers are labelled, not
+             *     deleted.
+             */
+            builtBy?: components["schemas"]["ProfileBuiltBy"] | null;
         };
         /**
          * ModelStatus

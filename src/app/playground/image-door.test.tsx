@@ -150,6 +150,8 @@ describe("the images door", () => {
     await open();
     expect(screen.queryByTestId("image-mode-edit")).toBeNull();
     expect(screen.queryByTestId("image-stream")).toBeNull();
+    // A cloud model lists no local settings: none are offered or sent.
+    expect(screen.queryByTestId("image-local")).toBeNull();
   });
 
   it("edits with several pictures and a mask, as the SDK's form, where the model lists both", async () => {
@@ -246,5 +248,122 @@ describe("the images door", () => {
     );
     expect(sent("gateway/v1/images/generations")[0]!.body).toMatchObject({ stream: true });
     expect(screen.getByTestId("door-report-summary").dataset.driver).toBe("gpt-image-a");
+  });
+
+  describe("a local engine's settings (row 67a-3)", () => {
+    const local = {
+      defaults: {
+        negative_prompt: "",
+        steps: 4,
+        cfg: 1,
+        sampler: "euler_a",
+        scheduler: "discrete",
+      },
+      samplers: ["euler", "euler_a"],
+      schedulers: ["discrete", "karras"],
+      loras: true,
+      progress: true,
+    };
+    const frame = (event: { type: string }) =>
+      `event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`;
+
+    it("are offered closed, with the engine's defaults, and only those typed are sent", async () => {
+      flags = {
+        surfaces: ["image"],
+        image_edits: false,
+        image_streaming: false,
+        image_local: local,
+      };
+      handlers.set("POST gateway/v1/images/generations", () =>
+        json(200, { created: 0, data: [{ b64_json: "iVBORa" }], output_format: "png" }),
+      );
+      await open();
+      expect(screen.getByTestId("image-local")).not.toHaveAttribute("open");
+      expect(screen.getByTestId("image-steps")).toHaveAttribute("placeholder", "4");
+      expect(screen.getByTestId("image-seed")).toHaveAttribute("placeholder", "random");
+      fireEvent.change(screen.getByTestId("image-seed"), { target: { value: "42" } });
+      fireEvent.change(screen.getByTestId("image-negative"), { target: { value: "blurry" } });
+      fireEvent.change(screen.getByTestId("image-sampler"), { target: { value: "euler" } });
+      fireEvent.click(screen.getByTestId("image-send"));
+      fireEvent.click(screen.getByTestId("image-send-confirm"));
+      await waitFor(() => expect(sent("gateway/v1/images/generations")).toHaveLength(1));
+      expect(sent("gateway/v1/images/generations")[0]!.body).toMatchObject({
+        x_eugene_plexus: { image: { negative_prompt: "blurry", seed: 42, sampler: "euler" } },
+      });
+    });
+
+    it("say which box is wrong, and nothing is sent", async () => {
+      flags = { surfaces: ["image"], image_local: local };
+      await open();
+      fireEvent.change(screen.getByTestId("image-steps"), { target: { value: "2.5" } });
+      expect(screen.getByText("Steps must be a whole number from 1 to 500.")).toBeInTheDocument();
+      expect(screen.getByTestId("image-send")).toBeDisabled();
+    });
+
+    it("go with an edit as the form's x_eugene_plexus field, in JSON", async () => {
+      flags = { surfaces: ["image"], image_edits: true, image_local: local };
+      handlers.set("POST gateway/v1/images/edits", () =>
+        json(200, { created: 0, data: [{ b64_json: "iVBORe" }], output_format: "png" }),
+      );
+      await open();
+      fireEvent.click(screen.getByTestId("image-mode-edit"));
+      fireEvent.change(screen.getByTestId("image-files"), {
+        target: { files: [new File([new Uint8Array([1])], "a.png", { type: "image/png" })] },
+      });
+      fireEvent.change(screen.getByTestId("image-strength"), { target: { value: "0.4" } });
+      fireEvent.click(screen.getByTestId("image-send"));
+      fireEvent.click(screen.getByTestId("image-send-confirm"));
+      await waitFor(() => expect(sent("gateway/v1/images/edits")).toHaveLength(1));
+      const form = sent("gateway/v1/images/edits")[0]!.body as FormData;
+      expect(JSON.parse(String(form.get("x_eugene_plexus")))).toEqual({
+        image: { strength: 0.4 },
+      });
+    });
+
+    it("show the engine's progress while a stream is drawn", async () => {
+      flags = { surfaces: ["image"], image_streaming: true, image_local: local };
+      let push: (text: string) => void = () => {};
+      let end: () => void = () => {};
+      handlers.set("POST gateway/v1/images/generations", () => {
+        const stream = new ReadableStream<Uint8Array>({
+          start(controller) {
+            const encoder = new TextEncoder();
+            push = (text) => controller.enqueue(encoder.encode(text));
+            end = () => controller.close();
+          },
+        });
+        return new Response(stream, {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        });
+      });
+      await open();
+      fireEvent.click(screen.getByTestId("image-stream"));
+      fireEvent.click(screen.getByTestId("image-send"));
+      fireEvent.click(screen.getByTestId("image-send-confirm"));
+      await waitFor(() => expect(sent("gateway/v1/images/generations")).toHaveLength(1));
+      expect(sent("gateway/v1/images/generations")[0]!.body).toMatchObject({
+        stream: true,
+        x_eugene_plexus: { image: { progress: true } },
+      });
+      push(
+        frame({
+          type: "x_eugene_plexus.progress",
+          created_at: 1,
+          x_eugene_plexus: { progress: { stage: "sampling", step: 2, steps: 4 } },
+        } as { type: string }),
+      );
+      await waitFor(() =>
+        expect(screen.getByTestId("image-progress")).toHaveTextContent("sampling: step 2 of 4"),
+      );
+      push(
+        frame({ type: "image_generation.completed", b64_json: "iVBORf", output_format: "png" } as {
+          type: string;
+        }),
+      );
+      end();
+      await waitFor(() => expect(screen.getByTestId("image-result")).toBeInTheDocument());
+      expect(screen.queryByTestId("image-progress")).toBeNull();
+    });
   });
 });

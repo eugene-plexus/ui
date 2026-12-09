@@ -12,6 +12,12 @@
  * Streaming, editing and a mask are offered only where the model's
  * listing says so (`image_streaming`, `image_edits`, `image_mask`); the
  * form sends none of them for a model that does not list it.
+ *
+ * Row 67a-3: a local engine's own settings (`image_local` in the listing)
+ * go as `x_eugene_plexus.image`: in the JSON body, or as the form's
+ * `x_eugene_plexus` field in JSON text for an edit. A stream from an
+ * engine that reports progress also asks for it, and hears
+ * `x_eugene_plexus.progress` events, which an OpenAI client skips.
  */
 
 import type { FormField } from "./doorRequest";
@@ -32,7 +38,31 @@ export interface ImageDraft {
   outputFormat: string;
   stream: boolean;
   partialImages: string;
+  /** A local engine's settings, as typed; empty boxes are its defaults. */
+  local: LocalDraft;
+  /** Ask a streaming local engine for its progress (set by the page, not typed). */
+  progress?: boolean;
 }
+
+export interface LocalDraft {
+  negativePrompt: string;
+  steps: string;
+  cfg: string;
+  seed: string;
+  sampler: string;
+  scheduler: string;
+  strength: string;
+}
+
+export const EMPTY_LOCAL_DRAFT: LocalDraft = {
+  negativePrompt: "",
+  steps: "",
+  cfg: "",
+  seed: "",
+  sampler: "",
+  scheduler: "",
+  strength: "",
+};
 
 export const EMPTY_IMAGE_DRAFT: ImageDraft = {
   mode: "generate",
@@ -43,9 +73,48 @@ export const EMPTY_IMAGE_DRAFT: ImageDraft = {
   outputFormat: "",
   stream: false,
   partialImages: "",
+  local: EMPTY_LOCAL_DRAFT,
 };
 
-type Settings = Record<string, string | number | boolean>;
+type Bound = { name: string; key: string; min: number; max: number; whole: boolean };
+
+const LOCAL_NUMBERS: Array<Bound & { field: keyof LocalDraft }> = [
+  { field: "steps", name: "Steps", key: "steps", min: 1, max: 500, whole: true },
+  { field: "cfg", name: "Guidance", key: "cfg", min: 0, max: 100, whole: false },
+  { field: "seed", name: "Seed", key: "seed", min: -1, max: 4294967295, whole: true },
+  { field: "strength", name: "Strength", key: "strength", min: 0, max: 1, whole: false },
+];
+
+/** `x_eugene_plexus.image` from the boxes typed, or a sentence naming the bad one. */
+export function localImage(
+  local: LocalDraft,
+  progress: boolean,
+): { image: Record<string, string | number | boolean> | null } | { error: string } {
+  const image: Record<string, string | number | boolean> = {};
+  if (local.negativePrompt.trim()) image.negative_prompt = local.negativePrompt.trim();
+  for (const bound of LOCAL_NUMBERS) {
+    const raw = local[bound.field].trim();
+    if (!raw) continue;
+    const value = Number(raw);
+    if (
+      !Number.isFinite(value) ||
+      (bound.whole && !Number.isInteger(value)) ||
+      value < bound.min ||
+      value > bound.max
+    ) {
+      return {
+        error: `${bound.name} must be ${bound.whole ? "a whole number" : "a number"} from ${bound.min} to ${bound.max}.`,
+      };
+    }
+    image[bound.key] = value;
+  }
+  if (local.sampler.trim()) image.sampler = local.sampler.trim();
+  if (local.scheduler.trim()) image.scheduler = local.scheduler.trim();
+  if (progress) image.progress = true;
+  return { image: Object.keys(image).length ? image : null };
+}
+
+type Settings = Record<string, string | number | boolean | object>;
 
 /** The fields the two modes share, or a sentence naming the bad one. */
 function settings(draft: ImageDraft): { values: Settings } | { error: string } {
@@ -69,6 +138,12 @@ function settings(draft: ImageDraft): { values: Settings } | { error: string } {
       values.partial_images = p;
     }
   }
+  const local = localImage(
+    draft.local ?? EMPTY_LOCAL_DRAFT,
+    Boolean(draft.stream && draft.progress),
+  );
+  if ("error" in local) return local;
+  if (local.image) values.x_eugene_plexus = { image: local.image };
   return { values };
 }
 
@@ -108,7 +183,8 @@ export function buildEditForm(
     form.append("mask", mask, mask.name);
     fields.push({ name: "mask", file: mask.name });
   }
-  for (const [name, value] of Object.entries(shared.values)) add(name, String(value));
+  for (const [name, value] of Object.entries(shared.values))
+    add(name, typeof value === "object" ? JSON.stringify(value) : String(value));
   return { form, fields };
 }
 
@@ -162,13 +238,30 @@ export function answerFromImages(body: ImagesBody): ImagesAnswer {
   };
 }
 
+/** A local engine's progress (row 67a-3), as the gateway's event says it. */
+export interface ImageProgress {
+  stage: string;
+  step?: number;
+  steps?: number;
+  queue_position?: number;
+}
+
+/** Progress in a few words. */
+export function progressWords(progress: ImageProgress): string {
+  if (progress.queue_position) return `waiting: ${progress.queue_position} ahead`;
+  const stage = progress.stage.replace(/_/g, " ");
+  return progress.step != null && progress.steps
+    ? `${stage}: step ${progress.step} of ${progress.steps}`
+    : stage;
+}
+
 interface StreamEvent {
   type?: string;
   b64_json?: string;
   output_format?: string;
   partial_image_index?: number;
   usage?: ImagesAnswer["usage"];
-  x_eugene_plexus?: Record<string, unknown>;
+  x_eugene_plexus?: Record<string, unknown> & { progress?: ImageProgress };
   error?: { message?: string };
 }
 
@@ -181,6 +274,7 @@ export async function readImageStream(
   response: Response,
   onPartial: (src: string, index: number) => void,
   onFirst?: () => void,
+  onProgress?: (progress: ImageProgress) => void,
 ): Promise<ImagesAnswer> {
   const answer: ImagesAnswer = { pictures: [], usage: null, routing: null, truncatedBy: null };
   for await (const { event, data } of sseEvents(response)) {
@@ -194,6 +288,11 @@ export async function readImageStream(
     const type = parsed.type ?? event ?? "";
     if (type === "error" || parsed.error) {
       answer.truncatedBy = parsed.error?.message ?? "the stream failed";
+      continue;
+    }
+    if (type === "x_eugene_plexus.progress") {
+      const progress = parsed.x_eugene_plexus?.progress;
+      if (progress && typeof progress.stage === "string") onProgress?.(progress);
       continue;
     }
     if (!parsed.b64_json) continue;

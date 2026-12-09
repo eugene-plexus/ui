@@ -23,11 +23,14 @@ import type {
 } from "@/lib/types";
 
 import {
+  KIND_LABEL,
+  kindQuery,
   PREFS_KEY,
   SEARCH_DEBOUNCE_MS,
   SORT_LABEL,
   selectionFromParams,
   type DiscoverPrefs,
+  type KindFilter,
   type LevelFilter,
   type Selection,
 } from "./shared";
@@ -41,6 +44,8 @@ export function useDiscoverState() {
   // The filter the person chose; until they choose, the default below.
   const [chosenLevel, setChosenLevel] = useState<LevelFilter | null>(null);
   const [sort, setSort] = useState<CatalogueSort>("downloads");
+  // Row 67a-2: which kind of model the hub is asked for.
+  const [kind, setKind] = useState<KindFilter>("");
   const [results, setResults] = useState<CatalogueSearchResult[] | null>(null);
   // What each source answered (LS4); null when the search failed.
   const [statuses, setStatuses] = useState<CatalogueSourceStatus[] | null>(null);
@@ -141,6 +146,7 @@ export function useDiscoverState() {
           setChosenLevel(chosen);
         }
         if (typeof prefs.sort === "string" && prefs.sort in SORT_LABEL) setSort(prefs.sort);
+        if (typeof prefs.kind === "string" && prefs.kind in KIND_LABEL) setKind(prefs.kind);
       }
     } catch {
       // Private mode or a stale shape: the defaults stand.
@@ -156,12 +162,13 @@ export function useDiscoverState() {
         JSON.stringify({
           ...(chosenLevel !== null ? { chosenLevel } : {}),
           sort,
+          ...(kind ? { kind } : {}),
         } satisfies DiscoverPrefs),
       );
     } catch {
       // The screen just does not remember.
     }
-  }, [prefsLoaded, chosenLevel, sort]);
+  }, [prefsLoaded, chosenLevel, sort, kind]);
 
   useEffect(() => {
     void (async () => {
@@ -178,8 +185,9 @@ export function useDiscoverState() {
   // **Only the newest search may answer.**
   const searchSeq = useRef(0);
   // A filter whose engines all load one format asks the hub for that
-  // format only, so a page of thirty is not mostly rows it then hides.
-  const hubFormat = hubFormatFor(level === "" ? null : level, engines);
+  // format only, so a page of thirty is not mostly rows it then hides. Not
+  // for an image kind: the format is the language-model engines' answer.
+  const hubFormat = kind ? null : hubFormatFor(level === "" ? null : level, engines);
   const search = useCallback(async () => {
     const mine = ++searchSeq.current;
     const current = () => mine === searchSeq.current;
@@ -192,6 +200,7 @@ export function useDiscoverState() {
         limit: 30,
         ...(debouncedQuery ? { q: debouncedQuery } : {}),
         ...(hubFormat ? { format: hubFormat } : {}),
+        ...kindQuery(kind),
         ...(lists ? { engines: lists } : {}),
       });
       if (!current()) return;
@@ -218,7 +227,7 @@ export function useDiscoverState() {
     } finally {
       if (current()) setSearching(false);
     }
-  }, [debouncedQuery, hubFormat, sort, lists, chooseSelection]);
+  }, [debouncedQuery, hubFormat, sort, kind, lists, chooseSelection]);
 
   // Every row's facts, judged in one call; a row is as good as its best format.
   const rowFacts = useMemo(() => (results ?? []).flatMap((r) => r.facts ?? []), [results]);
@@ -288,6 +297,8 @@ export function useDiscoverState() {
     setChosenLevel,
     sort,
     setSort,
+    kind,
+    setKind,
     results,
     statuses,
     searching,

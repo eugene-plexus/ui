@@ -2207,6 +2207,16 @@ export interface paths {
          *     carries the fields OpenAI's schema requires (OpenRouter's omit them,
          *     measured). OpenRouter's own `aspect_ratio`, `resolution` and `seed`
          *     are refused by name (P4-4); `size` reaches every backend.
+         *
+         *     **Local image engines (row 67a-3).** `x_eugene_plexus.image`
+         *     (`LocalImageSettings`) carries a negative prompt, steps, guidance,
+         *     a seed, the sampler and scheduler, and LoRAs for one request. It
+         *     routes only to a model whose listing has
+         *     `x_eugene_plexus.image_local`; a LoRA must be a Library item of
+         *     kind `lora`, checked here before anything is sent. With `stream:
+         *     true` and `progress: true` the stream also carries
+         *     `x_eugene_plexus.progress` events, and `partial_images` gets the
+         *     engine's previews.
          */
         post: operations["createImage"];
         delete?: never;
@@ -2242,6 +2252,12 @@ export interface paths {
          *     this many reference images; **`mask` only to OpenAI's API**, which
          *     alone honours it (OpenRouter ignores it, measured). Stream events
          *     are `image_edit.partial_image` and `image_edit.completed`.
+         *
+         *     A local image engine (row 67a-3) edits where the loaded model says
+         *     it takes a reference image or starts from one
+         *     (`image_max_references`, `image_mask`), and takes
+         *     `x_eugene_plexus` as generations do; in the multipart form it is
+         *     a text field holding the JSON.
          */
         post: operations["createImageEdit"];
         delete?: never;
@@ -4217,6 +4233,13 @@ export interface components {
              *     the count itself. Added 2026-10-08.
              */
             image_max_references?: number;
+            /**
+             * @description For an `image` model on a local engine: what
+             *     `x_eugene_plexus.image` takes and the loaded model's defaults
+             *     (row 67a-3). Null for a cloud model, which takes none of it.
+             *     From the first local backend that lists it.
+             */
+            image_local?: components["schemas"]["LocalImageOptions"];
             locality?: components["schemas"]["ModelLocality"];
             /** @description For a `video` model, the whole seconds its backends list (P5). */
             video_durations?: number[];
@@ -4897,6 +4920,7 @@ export interface components {
             user?: string;
             response_format?: components["schemas"]["ImageResponseFormat"];
             style?: components["schemas"]["ImageStyle"];
+            x_eugene_plexus?: components["schemas"]["ImageRequestExtension"];
         };
         /** @description OpenAI's JSON edit form (P4). Unknown fields are refused naming them. */
         ImageEditJsonRequest: {
@@ -4917,6 +4941,7 @@ export interface components {
             stream?: boolean;
             partial_images?: number;
             user?: string;
+            x_eugene_plexus?: components["schemas"]["ImageRequestExtension"];
         };
         /**
          * @description One input image. Only a `data:` URL is taken; any other URL, and a
@@ -4953,6 +4978,12 @@ export interface components {
             stream?: boolean;
             partial_images?: number;
             user?: string;
+            /**
+             * @description An `ImageRequestExtension` as JSON text (row 67a-3), since a
+             *     multipart form has no objects. Read and checked as the JSON
+             *     forms' field is.
+             */
+            x_eugene_plexus?: string;
         };
         /**
          * @description OpenAI's values; each model's listing says which it takes.
@@ -5022,6 +5053,152 @@ export interface components {
             output_format: string;
             partial_image_index?: number;
             usage?: components["schemas"]["ImagesUsage"];
+        };
+        /**
+         * @description Eugene's own fields on an images request (row 67a-3). OpenAI
+         *     clients never send it, so the plain OpenAI body works unchanged.
+         */
+        ImageRequestExtension: {
+            image?: components["schemas"]["LocalImageSettings"];
+        };
+        /**
+         * @description Settings for a local image engine (stable-diffusion.cpp), for one
+         *     request (row 67a-3). **The request routes only to a model whose
+         *     listing carries `x_eugene_plexus.image_local`**; where no model in
+         *     the slot has it, the 400 names `x_eugene_plexus.image`. A cloud
+         *     backend never sees these fields, and a top-level `seed` stays
+         *     refused (P4-4). A field left out takes the engine's default for
+         *     the loaded model (its recipe, listed in
+         *     `image_local.defaults`); with no field set the answer is what
+         *     the plain OpenAI body gives.
+         */
+        LocalImageSettings: {
+            /** @description What the picture should not show. */
+            negative_prompt?: string;
+            /** @description Sampling steps. */
+            steps?: number;
+            /** @description How closely the picture follows the prompt (classifier-free guidance). */
+            cfg?: number;
+            /**
+             * @description The same seed with the same settings gives the same picture on
+             *     the same engine build and machine. Left out, or -1, is a new
+             *     random seed for each request.
+             */
+            seed?: number;
+            /** @description One of `image_local.samplers`, the engine's own names. */
+            sampler?: string;
+            /** @description One of `image_local.schedulers`, the engine's own names. */
+            scheduler?: string;
+            /**
+             * @description For an edit that starts from the image: how far the result may
+             *     move from it, 0 none and 1 all the way.
+             */
+            strength?: number;
+            /**
+             * @description LoRAs for this request, in order, each with its weight. Each
+             *     must be a Library item whose kind is `lora`: anything else is
+             *     refused by name before the engine is asked. `lora_mode` says
+             *     whether they add to the model's profile stack or replace it.
+             */
+            loras?: components["schemas"]["LocalImageLora"][];
+            lora_mode?: components["schemas"]["LoraStackMode"];
+            /**
+             * @description With `stream: true`, the stream also carries
+             *     `x_eugene_plexus.progress` events (`ImageProgressEvent`) while
+             *     the engine works. Refused without `stream: true`.
+             * @default false
+             */
+            progress: boolean;
+        };
+        LocalImageLora: {
+            /**
+             * @description The LoRA's Library path (`LibraryModel.path`) or its Library
+             *     item id (`LibraryModel.id`).
+             */
+            file: string;
+            /**
+             * @description 1.0 is full strength, 0 none; a negative weight is allowed.
+             * @default 1
+             */
+            weight: number;
+        };
+        /**
+         * @description * `add` — the request's LoRAs come after the profile's stack.
+         *     * `replace` — only the request's LoRAs apply; an empty list
+         *       applies none.
+         * @default add
+         * @enum {string}
+         */
+        LoraStackMode: "add" | "replace";
+        /** @enum {string} */
+        ImageProgressEventType: "x_eugene_plexus.progress";
+        /**
+         * @description One SSE event of a streamed images request that asked for
+         *     `x_eugene_plexus.image.progress` (row 67a-3). Not an OpenAI event:
+         *     its type is namespaced, so a client that does not know it skips it.
+         */
+        ImageProgressEvent: {
+            type: components["schemas"]["ImageProgressEventType"];
+            created_at: number;
+            x_eugene_plexus: components["schemas"]["ImageProgressExtension"];
+        };
+        ImageProgressExtension: {
+            progress: components["schemas"]["ImageProgress"];
+        };
+        /**
+         * @description What the engine is doing now, as stable-diffusion.cpp reports it.
+         *     `step` of `steps` is the current pass, not the whole job: a new
+         *     image in a batch, or a second pass, starts again at 0.
+         */
+        ImageProgress: {
+            /**
+             * @description The engine's own stage name (`queued`, `waiting`, `preparing`,
+             *     `conditioning`, `sampling`, `vae_decode`, `encoding`, ...). A
+             *     client shows a name it does not know as it is.
+             */
+            stage: string;
+            /** @description Units done in this stage. Null when the engine does not count them. */
+            step?: number | null;
+            /** @description Units in this stage. Null when not known. */
+            steps?: number | null;
+            /** @description `steps` while sampling, `images` while encoding. */
+            unit?: string | null;
+            /** @description The sampling pass in this job, from 1; 0 before sampling starts. */
+            sampling_pass?: number;
+            /** @description How long the engine has worked on this job, not counting the queue. */
+            elapsed_ms?: number;
+            /** @description Jobs ahead of this one in the engine's queue. */
+            queue_position?: number;
+        };
+        /**
+         * @description What a local image engine takes for `x_eugene_plexus.image`, read
+         *     from the loaded model (row 67a-3). The engine's own lists: no list
+         *     of ours.
+         */
+        LocalImageOptions: {
+            defaults?: components["schemas"]["LocalImageDefaults"];
+            samplers?: string[];
+            schedulers?: string[];
+            /** @description Whether the request may name LoRAs. */
+            loras?: boolean;
+            /** @description Whether a stream can carry progress events. */
+            progress?: boolean;
+            max_width?: number;
+            max_height?: number;
+        };
+        /**
+         * @description The engine's defaults for the loaded model, from its recipe where
+         *     it has one. What a request that sets nothing gets.
+         */
+        LocalImageDefaults: {
+            negative_prompt?: string;
+            steps?: number;
+            cfg?: number;
+            sampler?: string;
+            scheduler?: string;
+            strength?: number;
+            width?: number;
+            height?: number;
         };
         /** @description OpenAI's JSON video request (P5). Unknown fields are refused naming them. */
         VideoCreateRequest: {
@@ -12193,7 +12370,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImagesResponse"];
-                    "text/event-stream": components["schemas"]["ImageStreamEvent"];
+                    "text/event-stream": components["schemas"]["ImageStreamEvent"] | components["schemas"]["ImageProgressEvent"];
                 };
             };
             /**
@@ -12268,7 +12445,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ImagesResponse"];
-                    "text/event-stream": components["schemas"]["ImageStreamEvent"];
+                    "text/event-stream": components["schemas"]["ImageStreamEvent"] | components["schemas"]["ImageProgressEvent"];
                 };
             };
             /**

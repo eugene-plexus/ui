@@ -6918,6 +6918,18 @@ export interface components {
              */
             supportedModels?: components["schemas"]["SupportedModel"][];
             /**
+             * @description The model recipes the installed build declares (row 67a-2):
+             *     stable-diffusion.cpp's built-in recipes, read from upstream's
+             *     source at the installed build's tag the first time the build is
+             *     seen, in the background, and kept beside the engine's builds.
+             *     Never shipped with Eugene: empty until the build's own recipes
+             *     are in hand, and empty when the engine is not installed or its
+             *     build has no tag. The console sends them with the engine's
+             *     `supportedModels` (`EngineModelList.recipes`), so the library
+             *     can name an image model's parts before a download.
+             */
+            recipes?: components["schemas"]["EngineRecipe"][];
+            /**
              * @description How this engine uses memory (LS6, Troy's L11), beside `accepts`:
              *     llama.cpp `spill`, vLLM `reserved_share` with its default share,
              *     Strata `engine_table` with its setup's answer for each model on
@@ -10510,6 +10522,58 @@ export interface components {
              * @default false
              */
             experimental: boolean;
+        };
+        /** @description One part a recipe loads, as the engine declares it (row 67a-2). */
+        EngineRecipeSlot: {
+            /** @description The engine's slot id (`diffusion_model`, `vae`, `llm`, `t5xxl`, ...), the keys of `ImageSlotFiles`. */
+            id: string;
+            /**
+             * @description The model does not start without a file in this slot.
+             * @default false
+             */
+            required: boolean;
+            /** @description The engine's own words for the part, when it gives some ("Qwen 3 Text Encoder"). */
+            label?: string;
+        };
+        /**
+         * @description One model-loading recipe an engine declares (row 67a-2):
+         *     stable-diffusion.cpp's built-in `examples/server/recipes/*.json`,
+         *     the engine's own statement of which parts a model family needs.
+         *     Upstream data, read from the installed build's source at its tag;
+         *     never a list Eugene keeps. The library uses it to name an image
+         *     model's missing parts before a download, and links a hub repo to it
+         *     by the repo's `base_model` (`repoId`).
+         */
+        EngineRecipe: {
+            /** @description The recipe's own id (`flux1-dev`, `z-image-turbo`). */
+            id: string;
+            /** @description Its own display name. */
+            name: string;
+            description?: string;
+            /** @description The publisher's model page the recipe names (`model_url`). */
+            modelUrl?: string;
+            /**
+             * @description The hub repo `modelUrl` names (`black-forest-labs/FLUX.1-dev`),
+             *     when it names one: the repo a quantized or repacked model names
+             *     as its `base_model`.
+             */
+            repoId?: string;
+            slots: components["schemas"]["EngineRecipeSlot"][];
+            /**
+             * @description Groups of slot ids of which at least one must be filled
+             *     (`[["vae", "tae"]]`).
+             */
+            requiredAny?: string[][];
+            /** @description The engine's feature names for the recipe (`ref_images` for an edit model). */
+            features?: string[];
+            /** @description Width and height step, when the recipe sets one. */
+            sizeMultiple?: number;
+            /** @description The recipe's generation defaults, as the engine spells them (`steps`, `cfg_scale`, ...). */
+            defaults?: {
+                [key: string]: unknown;
+            };
+            /** @description The engine build the recipe was read from (`master-1206-baf0da0`). */
+            build?: string;
         };
         /**
          * @description How an engine uses memory, so its fit is its own (LS6, Troy's L11;
