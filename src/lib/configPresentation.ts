@@ -5,6 +5,7 @@ import type { ConfigField } from "./types";
 const MORE: Record<string, readonly string[]> = {
   agent: [
     "vllmBinary",
+    "vllmPackageIndex",
     "mlxBinary",
     "kevPython",
     "engineBinaryRoots",

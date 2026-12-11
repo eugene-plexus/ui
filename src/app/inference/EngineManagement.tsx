@@ -10,6 +10,7 @@ import { engineBuildLine, rolloutActive } from "@/lib/engineRollout";
 import type { Row } from "@/lib/inferenceRows";
 import { expertHint } from "@/lib/vocabulary";
 import type {
+  ConfigUpdateResult,
   ContainerRuntime,
   EngineContainer,
   EngineDescriptor,
@@ -28,8 +29,14 @@ import {
   INSTALL_POLL_MS,
   installProgress,
   POLL_MS,
+  pythonEnvironmentLine,
   smallButton,
+  VLLM_COMPILER_MISSING,
+  vllmWays,
 } from "./shared";
+
+/** Row 73: the engine whose install asks for a C compiler. */
+const NEEDS_COMPILER = "vllm";
 
 /**
  * Row 13: a managed engine's update. While one runs, where it stands and
@@ -242,6 +249,8 @@ export function EngineManagement({
   const [installErrors, setInstallErrors] = useState<Record<string, string>>({});
   const [posting, setPosting] = useState<string | null>(null);
   const [builds, setBuilds] = useState<Record<string, string>>({});
+  // Row 73: the C compiler field, as edited; unedited, the agent's value.
+  const [compilers, setCompilers] = useState<Record<string, string>>({});
   const seeded = useRef(false);
   const [expanded, setExpanded] = useState(false);
 
@@ -312,19 +321,31 @@ export function EngineManagement({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [installing, Object.keys(installs).sort().join(","), load, target]);
 
+  function compilerFor(e: EngineDescriptor): string {
+    return (compilers[e.engine] ?? e.acquisition?.cCompiler ?? "").trim();
+  }
+
   async function install(engine: string, chosen?: string) {
     const variant = chosen ?? (builds[engine] || undefined);
+    const descriptor = engines?.find((e) => e.engine === engine);
+    // Row 73: the compiler goes with the install; the agent records it.
+    const compiler =
+      engine === NEEDS_COMPILER && variant !== "container" && descriptor
+        ? compilerFor(descriptor)
+        : "";
     setPosting(engine);
     setInstallErrors((prev) => ({ ...prev, [engine]: "" }));
     try {
       const started = await api.post<EngineInstall>(
         target,
         `/v1/engines/${encodeURIComponent(engine)}/install`,
-        variant ? { variant } : {},
+        { ...(variant ? { variant } : {}), ...(compiler ? { cCompiler: compiler } : {}) },
       );
       setInstalls((prev) => ({ ...prev, [engine]: started }));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422 && !variant) return;
+      // A plain Install that the agent answers 422 is a manual engine, whose
+      // card already says why. One that named a compiler is about that path.
+      if (err instanceof ApiError && err.status === 422 && !variant && !compiler) return;
       setInstallErrors((prev) => ({ ...prev, [engine]: describeError(err) }));
     } finally {
       setPosting(null);
@@ -335,6 +356,23 @@ export function EngineManagement({
     setPosting(engine);
     setInstallErrors((prev) => ({ ...prev, [engine]: "" }));
     try {
+      const descriptor = engines?.find((e) => e.engine === engine);
+      if (engine === NEEDS_COMPILER && descriptor) {
+        // An update builds the new version with the compiler set here: save
+        // an edited one first, so the setting is the one the update uses.
+        const compiler = compilerFor(descriptor);
+        if (compiler && compiler !== (descriptor.acquisition?.cCompiler ?? "")) {
+          const saved = await api.patch<ConfigUpdateResult>(target, "/v1/config", {
+            vllmCCompiler: compiler,
+          });
+          const refused = (saved?.rejected ?? []).find((r) => r.key === "vllmCCompiler");
+          if (refused) {
+            // Not saved, so the update would not use it: say why, start nothing.
+            setInstallErrors((prev) => ({ ...prev, [engine]: refused.message }));
+            return;
+          }
+        }
+      }
       await api.post<EngineRollout>(
         target,
         `/v1/engines/${encodeURIComponent(engine)}/rollout`,
@@ -436,6 +474,8 @@ export function EngineManagement({
           const note = e.acquisition?.installable ? e.acquisition.reason : null;
           const reason = note ? null : e.acquisition?.reason;
           const manual = e.acquisition?.manualInstall;
+          const asksCompiler = e.engine === NEEDS_COMPILER && e.acquisition?.policy === "managed";
+          const noCompiler = asksCompiler && compilerFor(e) === "";
           return (
             <section
               key={e.engine}
@@ -458,6 +498,11 @@ export function EngineManagement({
                   {e.available ? "Installed" : "Not installed"}
                 </span>
               </div>
+              {e.engine === "vllm" && (
+                <p data-testid="vllm-ways" className="text-xs text-[color:var(--muted)]">
+                  Runs here as: {vllmWays(e).join(", ")}
+                </p>
+              )}
               {e.available && (
                 <div className="space-y-1 text-xs text-[color:var(--muted)]">
                   {e.managed ? (
@@ -471,6 +516,9 @@ export function EngineManagement({
                     <p data-testid="engine-variant" className="font-mono">
                       {e.managed.variant}
                     </p>
+                  )}
+                  {e.managed && pythonEnvironmentLine(e.managed) && (
+                    <p data-testid="engine-python">{pythonEnvironmentLine(e.managed)}</p>
                   )}
                 </div>
               )}
@@ -541,6 +589,34 @@ export function EngineManagement({
                           </select>
                         </label>
                       )}
+                      {asksCompiler && (
+                        <label className="block space-y-1 text-xs text-[color:var(--muted)]">
+                          <span>C compiler</span>
+                          <input
+                            type="text"
+                            aria-label={`C compiler for ${engineWord(e.engine)}`}
+                            data-testid="engine-compiler"
+                            title={expertHint(
+                              "vLLM compiles a small extension the first time it runs. Eugene passes this path to it as CC.",
+                            )}
+                            placeholder="/usr/bin/gcc"
+                            value={compilers[e.engine] ?? e.acquisition?.cCompiler ?? ""}
+                            onChange={(event) =>
+                              setCompilers((prev) => ({ ...prev, [e.engine]: event.target.value }))
+                            }
+                            disabled={posting !== null}
+                            className="block w-full min-w-0 rounded-[var(--radius)] border border-[color:var(--border)] bg-[color:var(--panel)] p-2 font-mono text-xs"
+                          />
+                        </label>
+                      )}
+                      {noCompiler && (
+                        <p
+                          data-testid="engine-compiler-missing"
+                          className="text-status-warn text-xs"
+                        >
+                          {VLLM_COMPILER_MISSING}
+                        </p>
+                      )}
                       <div className="flex flex-wrap gap-2">
                         <button
                           type="button"
@@ -549,7 +625,7 @@ export function EngineManagement({
                               ? rollout(e.engine)
                               : install(e.engine))
                           }
-                          disabled={posting !== null || rolloutActive(e.rollout)}
+                          disabled={posting !== null || rolloutActive(e.rollout) || noCompiler}
                           aria-label={`${posting === e.engine ? "Starting" : failed ? "Try again" : e.managed && !builds[e.engine] ? "Update" : "Install"} ${engineWord(e.engine)}`}
                           className={smallButton}
                         >

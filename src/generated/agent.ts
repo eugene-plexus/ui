@@ -6296,8 +6296,22 @@ export interface components {
              *     build and any build a runtime is held on: keeping every build
              *     is not viable at this size, and keeping only the newest leaves
              *     a bad upgrade with no way back.
+             *
+             *     vLLM (row 73) keeps fewer, because each copy is 10 to 15 GB:
+             *     the version in use and one other, the previous version or a
+             *     new one waiting for its update. With the agent's
+             *     `vllmKeepPrevious` off, only the version in use is kept once
+             *     an update moves to a new one.
              */
             previousVersion?: string;
+            /**
+             * @description Row 73: the private Python environment of a Python engine
+             *     Eugene installed (vLLM), as recorded when it was installed:
+             *     the Python, vLLM and PyTorch versions, and what that PyTorch
+             *     was built for. Absent for an engine installed from release
+             *     archives.
+             */
+            python?: components["schemas"]["PythonEngine"];
         };
         HeldRuntime: {
             /** @description The runtime's name on this node. */
@@ -6419,19 +6433,22 @@ export interface components {
         EngineAcquisition: {
             /**
              * @description Whether this engine is one we install at all. A property of
-             *     the engine, not of this host.
+             *     the engine and the operating system, not of this machine's
+             *     cards.
              *
              *     * `managed` — we fetch, verify and retain builds of it.
              *       llama.cpp, which ships prebuilt release assets with
-             *       per-asset digests.
+             *       per-asset digests. vLLM on Linux (row 73): Eugene fetches
+             *       the `uv` this release pins (checked against its pinned
+             *       SHA-256), makes a private Python environment with uv's own
+             *       Python, and installs the vLLM version this release pins
+             *       into it.
              *     * `manual` — the operator installs it and we discover what
-             *       they installed. vLLM, whose unit of installation is a
-             *       Python environment: an interpreter of a version we do not
-             *       control (specifically 3.12 for the ROCm and Intel wheels),
-             *       several GB per retained copy, three of six targets on a
-             *       non-default package index, Apple silicon served by a
-             *       separate project entirely, and no single digest that
-             *       verifies the result. Decided 2026-09-09.
+             *       they installed. vLLM everywhere but Linux: it has no
+             *       Windows build (the official container, row 42, is the way
+             *       there) and Apple silicon is served by a separate project.
+             *       Nor Eugene inside a container: it has no compiler and no
+             *       GPU libraries of its own.
              *
              *     Separate from `installable` because the two answer different
              *     questions and the UI renders them differently.
@@ -6488,6 +6505,22 @@ export interface components {
              *     and this says so beside the offer.
              */
             reason?: string;
+            /**
+             * @description Row 73: the C compiler vLLM is given (`CC` in each runtime's
+             *     environment; Triton compiles at first use). The person
+             *     installs a compiler with their own package manager and points
+             *     Eugene at it (Troy, 2026-12-11, call 73-C1): Eugene installs
+             *     no compiler and names no package.
+             *
+             *     The agent's `vllmCCompiler` when it is set (the value in
+             *     effect); otherwise the first of `cc`, `gcc` and `clang` this
+             *     agent finds on its PATH, which an install records as
+             *     `vllmCCompiler`. Absent when neither gives one: the Engines
+             *     page then asks for the path, and an install is refused
+             *     (422) until it names a program that exists. Present only
+             *     for vLLM on Linux.
+             */
+            cCompiler?: string;
             /**
              * @description How the operator installs this engine themselves. Present
              *     for `policy: manual`, and the reason driving an engine is a
@@ -6680,6 +6713,12 @@ export interface components {
              *     Present so an operator who found a regression can pin the
              *     build that worked, which is the whole reason we record the
              *     version rather than just "installed".
+             *
+             *     For vLLM (row 73) a vLLM release such as `0.35.0`; omit it
+             *     for the version this release pins. Only a plain release
+             *     number is accepted (digits and dots, with an optional
+             *     `a`/`b`/`rc` or `.post` part): it becomes a package
+             *     requirement and a folder name, never a path or a URL.
              */
             version?: string;
             /**
@@ -6700,9 +6739,20 @@ export interface components {
              *
              *     `container` (vLLM, row 42) pulls `EngineDescriptor.container.image`
              *     with Docker or Podman instead: 422 when no container runtime can
-             *     be used here, naming why.
+             *     be used here, naming why. `managed` (vLLM, row 73; the default
+             *     on Linux) installs vLLM into a private Python environment:
+             *     422 on another operating system, and when no C compiler is
+             *     set or found (`EngineAcquisition.cCompiler`, `cCompiler`).
              */
             variant?: string;
+            /**
+             * @description Row 73, vLLM only: the C compiler to record as the agent's
+             *     `vllmCCompiler` before the install starts, as an absolute path
+             *     to a program that exists. Omit it to keep `vllmCCompiler`, or
+             *     when it is unset, to take the one found on PATH. Only the
+             *     owner may set it: it is a program the engine runs.
+             */
+            cCompiler?: string;
         };
         /**
          * @description Progress of one install. Phases are named rather than reduced to
@@ -7488,10 +7538,12 @@ export interface components {
              *     `modelPath` is.
              *
              *     * llama.cpp: `--lora <path>` for each, in order, and
-             *       `--lora-init-without-apply`, so every adapter starts at
-             *       scale 0 and the companion driver applies one per request
-             *       (`lora: [{id, scale: 1}]`, by the id `/lora-adapters`
-             *       gives it).
+             *       `--lora-init-without-apply`. The companion driver names
+             *       every adapter `/lora-adapters` lists on each request, with
+             *       its scale: 1 for the one asked for, 0 for each other one
+             *       (`lora: [{id, scale}]`). A shorter list is not enough: the
+             *       engine keeps its own scale, 1, for an adapter a request
+             *       leaves out.
              *     * vLLM: `--enable-lora`, `--lora-modules <name>=<path>` for
              *       each, `--max-loras` the count and `--max-lora-rank` the
              *       largest `rank` given; the companion sends the adapter's
