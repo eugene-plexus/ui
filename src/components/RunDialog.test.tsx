@@ -119,3 +119,20 @@ describe("RunDialogView", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("I could not find llama.cpp on node-b.");
   });
 });
+
+describe("RunDialogView for vLLM (row 73)", () => {
+  it("says the install is about 15 GB and needs a C compiler, before the answer", () => {
+    render(<RunDialogView task={{ ...ASKING, engine: "vllm" }} onAnswer={vi.fn()} />);
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveTextContent("vLLM is about 15 GB and needs 25 GB free while it installs");
+    expect(dialog).toHaveTextContent("It also needs a C compiler on the machine.");
+    expect(dialog).not.toHaveTextContent("a few hundred megabytes");
+  });
+
+  it("says it on the run that downloads the model first, too", () => {
+    render(
+      <RunDialogView task={{ ...ASKING, engine: "vllm", confirming: true }} onAsked={vi.fn()} />,
+    );
+    expect(screen.getByRole("dialog")).toHaveTextContent("vLLM is about 15 GB");
+  });
+});

@@ -33,6 +33,25 @@ import { engineLabel } from "@/lib/tasks";
  * keeps waiting and its tray row opens the question again. Cancel the run
  * is its own button.
  */
+/**
+ * What the install costs, said before the person answers. Row 73: vLLM is
+ * PyTorch and the CUDA libraries, not a few hundred megabytes, and it needs
+ * a C compiler the person installs.
+ */
+export function installSize(engine: string | null | undefined, label: string): string {
+  if (engine === "vllm") {
+    return (
+      `${label} is about 15 GB and needs 25 GB free while it installs. It lands in ` +
+      "Eugene’s own folder; nothing else on the machine changes. It also needs a C " +
+      "compiler on the machine."
+    );
+  }
+  return (
+    `${label} is a few hundred megabytes and lands in Eugene’s own folder; nothing else ` +
+    "on the machine changes."
+  );
+}
+
 export function RunDialog() {
   const asking = runQuestion(useRuns());
   if (!asking) return null;
@@ -85,8 +104,7 @@ export function RunDialogView({
           {task.model.name}, then installs {label} and starts it, so you can leave it running.
         </p>
         <p className="mt-1 text-sm leading-relaxed text-[color:var(--muted)]">
-          {label} is a few hundred megabytes and lands in Eugene&rsquo;s own folder; nothing else on
-          the machine changes.
+          {installSize(task.engine, label)}
         </p>
         <div className="mt-4 flex flex-wrap items-center gap-2">
           <button
@@ -123,8 +141,7 @@ export function RunDialogView({
         {task.preparing
           ? `${label} is the program that prepares ${task.model.name} and then runs it.`
           : `${label} is the program that runs models like ${task.model.name}.`}{" "}
-        The download is a few hundred megabytes and lands in Eugene&rsquo;s own folder; nothing else
-        on the machine changes.
+        {installSize(task.engine, label)}
       </p>
       {task.error && (
         <p role="alert" className="mt-2 text-sm">

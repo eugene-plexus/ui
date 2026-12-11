@@ -10,6 +10,7 @@ import { engineBuildLine, rolloutActive } from "@/lib/engineRollout";
 import type { Row } from "@/lib/inferenceRows";
 import { expertHint } from "@/lib/vocabulary";
 import type {
+  ConfigUpdateResult,
   ContainerRuntime,
   EngineContainer,
   EngineDescriptor,
@@ -342,7 +343,9 @@ export function EngineManagement({
       );
       setInstalls((prev) => ({ ...prev, [engine]: started }));
     } catch (err) {
-      if (err instanceof ApiError && err.status === 422 && !variant) return;
+      // A plain Install that the agent answers 422 is a manual engine, whose
+      // card already says why. One that named a compiler is about that path.
+      if (err instanceof ApiError && err.status === 422 && !variant && !compiler) return;
       setInstallErrors((prev) => ({ ...prev, [engine]: describeError(err) }));
     } finally {
       setPosting(null);
@@ -359,7 +362,15 @@ export function EngineManagement({
         // an edited one first, so the setting is the one the update uses.
         const compiler = compilerFor(descriptor);
         if (compiler && compiler !== (descriptor.acquisition?.cCompiler ?? "")) {
-          await api.patch(target, "/v1/config", { vllmCCompiler: compiler });
+          const saved = await api.patch<ConfigUpdateResult>(target, "/v1/config", {
+            vllmCCompiler: compiler,
+          });
+          const refused = (saved?.rejected ?? []).find((r) => r.key === "vllmCCompiler");
+          if (refused) {
+            // Not saved, so the update would not use it: say why, start nothing.
+            setInstallErrors((prev) => ({ ...prev, [engine]: refused.message }));
+            return;
+          }
         }
       }
       await api.post<EngineRollout>(

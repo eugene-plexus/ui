@@ -1882,6 +1882,69 @@ describe("vLLM installed by Eugene (row 73)", () => {
     await waitFor(() => expect(installBodies()).toEqual([{ variant: "container" }]));
   });
 
+  it("says why the agent refused the compiler path the person typed", async () => {
+    engines({ acquisition: LINUX });
+    handlers.set("POST agent/v1/engines/vllm/install", () => ({
+      status: 422,
+      body: {
+        detail: {
+          title: "Nothing installable for this host",
+          detail: "The C compiler /usr/bin/gccc is not there.",
+          status: 422,
+        },
+      },
+    }));
+    render(<InferencePage />);
+    const field = await screen.findByRole(
+      "textbox",
+      { name: "C compiler for vLLM" },
+      { timeout: 5000 },
+    );
+    fireEvent.change(field, { target: { value: "/usr/bin/gccc" } });
+    await act(async () => {
+      screen.getByRole("button", { name: "Install vLLM" }).click();
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The C compiler /usr/bin/gccc is not there.",
+    );
+  });
+
+  it("an update with a compiler the agent refuses to save says why and starts nothing", async () => {
+    engines({
+      available: true,
+      version: "0.34.0",
+      acquisition: { ...LINUX, cCompiler: "/usr/bin/gcc" },
+      managed: { version: "0.34.0", variant: "cuda", binaryPath: "/e/vllm/0.34.0/venv/bin/vllm" },
+    });
+    handlers.set("PATCH agent/v1/config", () => ({
+      status: 200,
+      body: {
+        applied: [],
+        rejected: [{ key: "vllmCCompiler", message: "The C compiler /usr/bin/gccc is not there." }],
+        requiresRestart: false,
+        pendingRestart: [],
+      },
+    }));
+    render(<InferencePage />);
+    const field = await screen.findByRole(
+      "textbox",
+      { name: "C compiler for vLLM" },
+      { timeout: 5000 },
+    );
+    fireEvent.change(field, { target: { value: "/usr/bin/gccc" } });
+    await act(async () => {
+      screen.getByRole("button", { name: "Update vLLM" }).click();
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The C compiler /usr/bin/gccc is not there.",
+    );
+    const rollouts = vi
+      .mocked(fetch)
+      .mock.calls.filter(([url]) => String(url).endsWith("/v1/engines/vllm/rollout"))
+      .filter(([, init]) => init?.method === "POST");
+    expect(rollouts).toEqual([]);
+  });
+
   it("on Windows offers only the container and My own vLLM", async () => {
     engines({
       acquisition: {
