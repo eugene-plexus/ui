@@ -6447,8 +6447,8 @@ export interface components {
              *       they installed. vLLM everywhere but Linux: it has no
              *       Windows build (the official container, row 42, is the way
              *       there) and Apple silicon is served by a separate project.
-             *
-             *     Separate from `installable` because the two answer different
+             *       Nor Eugene inside a container: it has no compiler and no
+             *       GPU libraries of its own.
              *
              *     Separate from `installable` because the two answer different
              *     questions and the UI renders them differently.
@@ -7538,10 +7538,12 @@ export interface components {
              *     `modelPath` is.
              *
              *     * llama.cpp: `--lora <path>` for each, in order, and
-             *       `--lora-init-without-apply`, so every adapter starts at
-             *       scale 0 and the companion driver applies one per request
-             *       (`lora: [{id, scale: 1}]`, by the id `/lora-adapters`
-             *       gives it).
+             *       `--lora-init-without-apply`. The companion driver names
+             *       every adapter `/lora-adapters` lists on each request, with
+             *       its scale: 1 for the one asked for, 0 for each other one
+             *       (`lora: [{id, scale}]`). A shorter list is not enough: the
+             *       engine keeps its own scale, 1, for an adapter a request
+             *       leaves out.
              *     * vLLM: `--enable-lora`, `--lora-modules <name>=<path>` for
              *       each, `--max-loras` the count and `--max-lora-rank` the
              *       largest `rank` given; the companion sends the adapter's
