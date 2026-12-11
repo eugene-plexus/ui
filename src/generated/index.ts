@@ -3,6 +3,6 @@
 // Regenerate with:
 //   npm run codegen
 //
-// Source: https://github.com/eugene-plexus/specs at commit 3f430021ca414a7b7bd0a77dc2c8e82c7c9690ea
+// Source: https://github.com/eugene-plexus/specs at commit ffec0ca221d045a8380c9bbc876a7db55558377c
 
-export const SPECS_REF = "3f430021ca414a7b7bd0a77dc2c8e82c7c9690ea";
+export const SPECS_REF = "ffec0ca221d045a8380c9bbc876a7db55558377c";

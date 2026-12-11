@@ -89,8 +89,13 @@ export function loraWarning(lora: LibraryModel | undefined, model: LibraryModel)
   return `made for ${made}; this model is ${family}`;
 }
 
+/** Whether a LoRA adapts a language model (row 61), not an image model. */
+export function isTextAdapter(item: LibraryModel): boolean {
+  return item.kind === "lora" && item.lora?.task === "text";
+}
+
 /** Every LoRA and part the Library lists, read once for the form. */
-function useLibraryItems(): LibraryModel[] | null {
+export function useLibraryItems(): LibraryModel[] | null {
   const [items, setItems] = useState<LibraryModel[] | null>(null);
   useEffect(() => {
     let live = true;
@@ -119,6 +124,18 @@ function useLibraryItems(): LibraryModel[] | null {
 
 /** What the model page says about an image model, a LoRA or a part. */
 export function ImagePartsFacts({ model }: { model: LibraryModel }) {
+  if (isTextAdapter(model)) {
+    const bases = model.lora?.baseModelIds ?? [];
+    return (
+      <p className="text-sm text-[color:var(--muted)]" data-testid="lora-facts">
+        Language model adapter{model.lora?.rank ? `, rank ${model.lora.rank}` : ""}.{" "}
+        {bases.length === 0
+          ? "Its base model is not in your Library."
+          : `It fits ${bases.length === 1 ? "one model" : `${bases.length} models`} in your Library.`}{" "}
+        Add it to a settings profile of its base model, under Also load these adapters.
+      </p>
+    );
+  }
   if (model.kind === "lora") {
     return (
       <p className="text-sm text-[color:var(--muted)]" data-testid="lora-facts">
@@ -229,7 +246,10 @@ export function ImagePartsFields({
     onLoras(next);
   }
 
-  const loraFiles = library.filter((m) => m.kind === "lora" && m.status === "present");
+  // A language model's adapter (row 61) never joins an image model's stack.
+  const loraFiles = library.filter(
+    (m) => m.kind === "lora" && m.status === "present" && !isTextAdapter(m),
+  );
 
   return (
     <div className="mt-3 space-y-3 text-sm" data-testid="image-parts-fields">

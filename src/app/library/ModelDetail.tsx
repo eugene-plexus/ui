@@ -62,8 +62,11 @@ export function ModelDetail({
   onRelocated,
   onRuntimesChanged,
   onDeleted,
+  adapters = [],
 }: {
   model: LibraryModel;
+  /** Row 61: the Library's adapters that fit this model. */
+  adapters?: LibraryModel[];
   /** Null while the picked node has not said which engines it has. */
   engines: EngineDescriptor[] | null;
   /** Why the engine read failed, when it did. */
@@ -251,6 +254,14 @@ export function ModelDetail({
 
       <Facts model={model} profiles={modelProfiles} />
       <ImagePartsFacts model={model} />
+      {adapters.length > 0 && (
+        <p className="text-sm text-[color:var(--muted)]" data-testid="model-adapters">
+          {adapters.length === 1 ? "Adapter" : "Adapters"} that fit this model:{" "}
+          <span className="font-mono">{adapters.map((a) => a.name).join(", ")}</span>. Add one to a
+          settings profile under Also load these adapters, then ask for{" "}
+          <span className="font-mono">&lt;model&gt;:&lt;name&gt;</span>.
+        </p>
+      )}
 
       {model.status === "present" && model.format === "prepared" && (
         // The Library does not read an engine's prepared files, and

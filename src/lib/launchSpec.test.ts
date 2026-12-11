@@ -190,3 +190,19 @@ describe("an image model's parts and LoRAs (row 67a)", () => {
     expect(spec).not.toHaveProperty("loras");
   });
 });
+
+describe("a language model's adapters (row 61)", () => {
+  it("copies the profile's adapters onto the runtime, so Launch and Run declare them alike", () => {
+    const adapters = [
+      { name: "shakespeare", path: "/models/loras/moe_shakespeare15M.gguf", rank: 64 },
+    ];
+    const spec = composeSpec(MODEL, { ...DEFAULT, adapters });
+    expect(spec.adapters).toEqual(adapters);
+    expect(spec.adapters).not.toBe(adapters);
+  });
+
+  it("sends no adapters when the profile holds none", () => {
+    expect(composeSpec(MODEL, DEFAULT)).not.toHaveProperty("adapters");
+    expect(composeSpec(MODEL, { ...DEFAULT, adapters: [] })).not.toHaveProperty("adapters");
+  });
+});

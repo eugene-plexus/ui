@@ -2250,9 +2250,15 @@ export interface components {
          *     * `lora` — a LoRA (low-rank adapter): weights applied on top of a
          *       base model, never run alone (`LoraDetail`). An image model's
          *       LoRAs are applied from a profile's stack
-         *       (`ModelProfileSpec.loras`). The same kind is meant for a language
-         *       model's adapters (row 61): a GGUF with `general.type` `adapter`
-         *       and a safetensors adapter folder, listed under their base.
+         *       (`ModelProfileSpec.loras`). A language model's adapters (row 61)
+         *       are this kind too, with `lora.task` `text`: a GGUF with
+         *       `general.type` `adapter`, and a safetensors adapter folder
+         *       (`adapter_config.json` and its weights, no base weights). They
+         *       are held beside their base by a profile's `adapters`, and
+         *       `lora.baseModelIds` names the Library models they apply to.
+         *       The task decides which list offers a LoRA: a `text` one is never
+         *       offered to an image model's stack, an `image_generation` one
+         *       never to a language model's adapters.
          *     * `component` — one part of an image model that is not a model by
          *       itself: a single-file VAE or text encoder (`ComponentDetail`).
          *       It fills a slot of an image model (`ImageSlotFiles`). A text
@@ -2381,8 +2387,9 @@ export interface components {
          */
         LoraFamilySource: "metadata" | "tensors";
         /**
-         * @description A LoRA's facts (row 67a), on an item whose `kind` is `lora`. Written
-         *     to serve a language model's adapters too (row 61).
+         * @description A LoRA's facts (row 67a), on an item whose `kind` is `lora`. A
+         *     language model's adapter (row 61) has `task` `text` and
+         *     `baseModelIds`.
          */
         LoraDetail: {
             /** @description What the base model does. Absent when the file does not show it. */
@@ -2395,10 +2402,38 @@ export interface components {
              */
             baseFamily?: string;
             familySource?: components["schemas"]["LoraFamilySource"];
-            /** @description The base model's name as the file's metadata gives it, when it gives one. */
+            /**
+             * @description The base model's name as the file's metadata gives it, when it
+             *     gives one (`general.base_model.0.name` in a GGUF,
+             *     `base_model_name_or_path` in `adapter_config.json`).
+             */
             baseModel?: string;
-            /** @description The adapter's rank, from its tensor shapes. */
+            /**
+             * @description The adapter's rank, from its tensor shapes, or `r` in
+             *     `adapter_config.json`.
+             */
             rank?: number;
+            /**
+             * @description Row 61, a language model's adapter only: the `id` of every
+             *     Library model it applies to, found at each scan. A Library
+             *     model is a base when it is a `model` whose `task` is `text`
+             *     and either
+             *     * the adapter is a GGUF and the model is a GGUF with the same
+             *       `general.architecture`, `<arch>.block_count` and
+             *       `<arch>.embedding_length`: the shape llama.cpp checks when it
+             *       loads an adapter, so every quant of one base matches; or
+             *     * its `name`, `displayName` or `safetensors.repoId` is the
+             *       base the adapter's metadata names (the last part of the
+             *       name, case-folded).
+             *
+             *     Empty: "base not in your Library". Saving a profile refuses an
+             *     adapter, naming both, when the adapter is known not to fit the
+             *     profile's model: a GGUF adapter whose shape differs from a GGUF
+             *     model's, or a list that is not empty and leaves the model out.
+             *     Otherwise the profile may hold it, and the engine decides when
+             *     it loads.
+             */
+            baseModelIds?: string[];
         };
         /**
          * @description * `weights` — the file named on the launch line. Exactly one per
@@ -3019,8 +3054,8 @@ export interface components {
             };
             /**
              * @description Verbatim extra arguments, for the long tail a curated
-             *     surface always misses. `--lora` lives here, which is why
-             *     adapters are not modelled as their own thing yet.
+             *     surface always misses. A language model's LoRA adapters have
+             *     their own field since row 61 (`adapters`).
              */
             extraArgs?: string[];
             /**
@@ -3049,6 +3084,20 @@ export interface components {
              *     Copied onto `RuntimeSpec.loras` verbatim.
              */
             loras?: components["schemas"]["schemas-LoraStackEntry"][];
+            /**
+             * @description For a language model on llama.cpp or vLLM (row 61): "Also load
+             *     these adapters". Each is loaded beside the base and applied
+             *     only to a request for `<alias>:<name>`. Copied onto
+             *     `RuntimeSpec.adapters` verbatim.
+             *
+             *     Checked when saved, and refused naming the adapter and the
+             *     model: an item that is not a `lora` with `lora.task` `text`;
+             *     one whose base is known to be another model
+             *     (`LoraDetail.baseModelIds`); the wrong format for the engine
+             *     (llama.cpp loads a GGUF adapter, vLLM an adapter folder); an
+             *     engine that loads no adapters; two with one name.
+             */
+            adapters?: components["schemas"]["AdapterEntry"][];
             /**
              * @description Free text from the operator. Tuning a model is empirical and
              *     the reasoning evaporates — "OOMs above 24 layers on the
@@ -3153,6 +3202,7 @@ export interface components {
             };
             slots?: components["schemas"]["ImageSlotFiles"];
             loras?: components["schemas"]["schemas-LoraStackEntry"][];
+            adapters?: components["schemas"]["AdapterEntry"][];
             notes?: string;
             /** @description The settings builder's record, when it wrote this profile. Kept by a replace that omits it. */
             builtBy?: components["schemas"]["ProfileBuiltBy"] | null;
@@ -3275,10 +3325,10 @@ export interface components {
          *       model named as a draft.
          *     * `shard_member` — part 2..N of a split model, accounted for on
          *       the entry that owns part 1.
-         *     * `adapter` — a LoRA or similar (`adapter_config.json` plus
-         *       `adapter_model.safetensors`, and no base weights). Not
-         *       modelled yet; `--lora` in `extraArgs` covers anyone who needs
-         *       it now.
+         *     * `adapter` — an adapter folder a custom format reader claims
+         *       and cannot list. Since row 61 a safetensors adapter folder
+         *       (`adapter_config.json` plus `adapter_model.safetensors`, and
+         *       no base weights) is an item of kind `lora`, not skipped.
          *     * `older_revision` — a HuggingFace cache snapshot that is not
          *       the one `refs/main` names. Those caches keep one directory per
          *       revision, so without this a single model appears once per
@@ -8055,6 +8105,40 @@ export interface components {
              * @default 1
              */
             weight: number;
+        };
+        /**
+         * @description One LoRA adapter a language model's runtime holds beside its base
+         *     (row 61). Unlike an image model's LoRA stack (`LoraStackEntry`),
+         *     an adapter is not applied to every request: the engine loads it
+         *     and applies it only to a request for `<model alias>:<name>`. A
+         *     request for the model's own alias gets the base model alone. The
+         *     same shape on a profile (`ModelProfileSpec.adapters`) and a
+         *     runtime (`RuntimeSpec.adapters`), so composing one into the other
+         *     is a copy.
+         */
+        AdapterEntry: {
+            /**
+             * @description What a client adds to the model's alias to ask for this
+             *     adapter: `<alias>:<name>` on `GET /v1/models`. Unique within
+             *     one profile or runtime. No `:` or `/`, so the joined id reads
+             *     one way.
+             */
+            name: string;
+            /**
+             * @description The adapter, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora` and whose `lora.task` is
+             *     `text`): a GGUF adapter file for llama.cpp, an adapter folder
+             *     (`adapter_config.json`) for vLLM. A node resolves it to its
+             *     own spelling at every spawn.
+             */
+            path: string;
+            /**
+             * @description The adapter's rank, as the library read it
+             *     (`LoraDetail.rank`). vLLM must be told the largest rank it
+             *     will load (`--max-lora-rank`); llama.cpp reads it from the
+             *     file and ignores this.
+             */
+            rank?: number;
         };
         /**
          * @description What the library reads in a folder (CX9, 2026-10-20). `folder`:

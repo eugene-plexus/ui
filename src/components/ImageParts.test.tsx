@@ -158,3 +158,46 @@ it("saves an encoder whose file does not say its slot as llm", () => {
   expect(savedSlot("text_encoder", part("qwen3-4b", "text_encoder"))).toBe("llm");
   expect(savedSlot("vae", part("ae", "vae"))).toBe("vae");
 });
+
+it("never offers a language model's adapter to an image model's stack (row 61)", () => {
+  const text: LibraryModel = {
+    id: "moe",
+    path: "/models/loras/moe_shakespeare15M.gguf",
+    format: "gguf",
+    name: "moe_shakespeare15M",
+    status: "present",
+    kind: "lora",
+    lora: { task: "text", baseModelIds: ["base1"] },
+  };
+  render(
+    <ImagePartsFields
+      model={FLUX}
+      slots={{}}
+      onSlots={() => {}}
+      loras={[]}
+      onLoras={() => {}}
+      library={[...LIBRARY, text]}
+    />,
+  );
+  const choose = screen.getByLabelText("LoRA to add") as HTMLSelectElement;
+  expect(Array.from(choose.options, (o) => o.textContent)).not.toContain("moe_shakespeare15M");
+});
+
+it("says a language model's adapter is used from a language model's profile", () => {
+  render(
+    <ImagePartsFacts
+      model={{
+        id: "moe",
+        path: "/models/loras/moe_shakespeare15M.gguf",
+        format: "gguf",
+        name: "moe_shakespeare15M",
+        status: "present",
+        kind: "lora",
+        lora: { task: "text", rank: 64, baseModelIds: [] },
+      }}
+    />,
+  );
+  expect(screen.getByTestId("lora-facts")).toHaveTextContent(
+    "Language model adapter, rank 64. Its base model is not in your Library.",
+  );
+});

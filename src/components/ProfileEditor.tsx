@@ -29,6 +29,7 @@ import {
 } from "@/lib/searchModels";
 
 import { ImagePartsFields, isImageModel, type LoraEntry } from "./ImageParts";
+import { type AdapterEntry, AdapterFields, loadsAdapters, nameProblem } from "./LanguageAdapters";
 import { ProfileBenchmark } from "./ProfileBenchmark";
 import { ProfileBuilder } from "./ProfileBuilder";
 import { RunsAs } from "./RunsAs";
@@ -727,6 +728,8 @@ function ProfileForm({
   }));
   const [loras, setLoras] = useState<LoraEntry[]>(() => [...(existing?.loras ?? [])]);
   const image = isImageModel(model);
+  // Row 61: a language model's adapters, each served as `<alias>:<name>`.
+  const [adapters, setAdapters] = useState<AdapterEntry[]>(() => [...(existing?.adapters ?? [])]);
   const [env, setEnv] = useState(
     Object.entries(existing?.env ?? {})
       .map(([k, v]) => `${k}=${v}`)
@@ -786,6 +789,24 @@ function ProfileForm({
       }
       defaults[field.key] = value;
     }
+    // Adapters show only for an engine that loads them, and what is not
+    // shown is not saved.
+    const holdsAdapters = !image && loadsAdapters(engine) && adapters.length > 0;
+    if (holdsAdapters) {
+      const problem = adapters
+        .map((a, i) =>
+          nameProblem(
+            a.name,
+            adapters.filter((_, j) => j !== i).map((o) => o.name),
+          ),
+        )
+        .find((p) => p != null);
+      if (problem) {
+        setError(`Adapter name: ${problem}`);
+        setSaving(false);
+        return;
+      }
+    }
     const spec: ModelProfileSpec = {
       name: name.trim(),
       ...defaults,
@@ -805,6 +826,7 @@ function ProfileForm({
       // Sent whole, as every field is: a PUT that left them out would drop them.
       slots: Object.keys(slots).length > 0 ? slots : undefined,
       loras: loras.length > 0 ? loras : undefined,
+      adapters: holdsAdapters ? adapters : undefined,
       notes: notes.trim() || undefined,
     };
     try {
@@ -970,6 +992,16 @@ function ProfileForm({
         />
       )}
 
+      {!image && loadsAdapters(engine) && (
+        <AdapterFields
+          model={model}
+          engine={engine}
+          adapters={adapters}
+          onAdapters={setAdapters}
+          disabled={saving}
+        />
+      )}
+
       {/* An image model takes none of a chat answer's defaults (row 67a). */}
       {!image && (
         <fieldset className="mt-3 space-y-2 text-sm">
@@ -1019,7 +1051,7 @@ function ProfileForm({
           type="text"
           value={extraArgs}
           onChange={(e) => setExtraArgs(e.target.value)}
-          placeholder="--lora adapter.gguf"
+          placeholder="--no-mmap"
           spellCheck={false}
           className={`${inputClass} font-mono`}
         />

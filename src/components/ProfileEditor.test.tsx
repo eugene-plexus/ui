@@ -637,3 +637,45 @@ describe("an image model's settings profile (row 67a)", () => {
     expect(writes[0]).toMatchObject({ slots: profile.slots, loras: profile.loras });
   });
 });
+
+describe("a language model's adapters (row 61)", () => {
+  it("keeps its adapters on save, and refuses a name a model id cannot carry", async () => {
+    clearConfigTrios();
+    const writes: Record<string, unknown>[] = [];
+    const profile = {
+      id: "p",
+      name: "default",
+      engine: "llama_cpp",
+      default: true,
+      adapters: [{ name: "shakespeare", path: "/models/loras/moe_shakespeare15M.gguf", rank: 64 }],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string, init?: RequestInit) => {
+        if (init?.method === "PUT") {
+          writes.push(JSON.parse(String(init.body)));
+          return Response.json({ ...profile, ...writes.at(-1) });
+        }
+        if (url.endsWith("/gateway/v1/config")) return Response.json({});
+        if (url.endsWith("/schema")) return Response.json({ fields: [] });
+        if (url.includes("/library/v1/models?")) return Response.json({ models: [] });
+        return Response.json({ profiles: [profile] });
+      }),
+    );
+    render(<ProfileEditor model={model} engines={[]} node={null} onChanged={() => {}} />);
+    fireEvent.click(await screen.findByRole("button", { name: "edit" }));
+    expect(screen.getByTestId("adapter-fields")).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("Name of moe_shakespeare15M.gguf"), {
+      target: { value: "bad name" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    expect(await screen.findByText(/Adapter name:/)).toBeInTheDocument();
+    expect(writes).toHaveLength(0);
+    fireEvent.change(screen.getByLabelText("Name of moe_shakespeare15M.gguf"), {
+      target: { value: "shakespeare" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "save" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0]).toMatchObject({ adapters: profile.adapters });
+  });
+});

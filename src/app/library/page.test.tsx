@@ -1829,3 +1829,30 @@ describe("a search model or a result sorter (MR3)", () => {
     expect(screen.getByText("capabilities").nextElementSibling).not.toHaveTextContent("embedding");
   });
 });
+
+describe("a language model with LoRA adapters (row 61)", () => {
+  it("counts its adapters in the list and names them on its page", async () => {
+    handlers.set("GET library/v1/models", () =>
+      ok({
+        models: [
+          libraryModel(),
+          {
+            id: "shakespeare",
+            path: "Y:/models/loras/moe_shakespeare15M.gguf",
+            format: "gguf",
+            name: "moe_shakespeare15M",
+            status: "present",
+            kind: "lora",
+            lora: { task: "text", rank: 64, baseModelIds: ["gemma"] },
+          },
+        ],
+        lastScanAt: null,
+      }),
+    );
+    render(<LibraryPage />);
+    expect(await screen.findByTestId("model-list-adapters")).toHaveTextContent("1 adapter");
+    const adapters = await screen.findByTestId("model-adapters");
+    expect(adapters).toHaveTextContent("moe_shakespeare15M");
+    expect(adapters).toHaveTextContent("Also load these adapters");
+  });
+});

@@ -56,6 +56,11 @@ export function composeSpec(
     // Row 67a: an image model's parts and LoRA stack, composed as the
     // agent's run worker does (`image_parts`), so Launch and Run agree.
     ...imageParts(model, profile),
+    // Row 61: a language model's LoRA adapters, each served as
+    // `<alias>:<name>`. Copied, as the run worker copies them.
+    ...(profile.adapters && profile.adapters.length > 0
+      ? { adapters: profile.adapters.map((a) => ({ ...a })) }
+      : {}),
     autoStart: options.autoStart ?? true,
     // Which profile, by id and by the name it has now. The runtime's own
     // name is cut to 60 characters and lost "station" from "Built for
