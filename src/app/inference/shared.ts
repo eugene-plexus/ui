@@ -7,6 +7,7 @@ import type {
   EngineContainer,
   EngineDescriptor,
   EngineInstall,
+  ManagedEngine,
   ManagedImage,
   RuntimeStatus,
 } from "@/lib/types";
@@ -151,6 +152,39 @@ export function containerRuntimeLine(
   const kind = runtime.kind === "podman" ? "Podman" : "Docker";
   const version = runtime.version ? ` ${runtime.version}` : "";
   return `${kind}${version}, ${runtime.gpus ? "GPUs available" : "no GPUs reach containers"}`;
+}
+
+/**
+ * Row 73 (call 73-C1): what the Engines page says when no C compiler is set
+ * and none is on PATH. The agent refuses the install with the same words.
+ */
+export const VLLM_COMPILER_MISSING =
+  "vLLM needs a C compiler. Point Eugene at yours, or cancel the install until you have one.";
+
+/**
+ * Row 73: the ways vLLM can run on this machine, in the words of a runtime's
+ * Source setting. Installed by Eugene only where the agent installs it (Linux).
+ */
+export function vllmWays(e: EngineDescriptor): string[] {
+  const ways: string[] = [];
+  if (e.acquisition?.policy === "managed") ways.push("Installed by Eugene");
+  if (e.container) ways.push("Official container image");
+  ways.push("My own vLLM");
+  return ways;
+}
+
+/**
+ * Row 73: a Python engine Eugene installed, from what its install recorded:
+ * "Python 3.12.8 · PyTorch 2.14.0+cu130 · 14 GB". Null for a release-archive build.
+ */
+export function pythonEnvironmentLine(managed: ManagedEngine): string | null {
+  const python = managed.python;
+  if (!python) return null;
+  const parts: string[] = [];
+  if (python.pythonVersion) parts.push(`Python ${python.pythonVersion}`);
+  if (python.torchVersion) parts.push(`PyTorch ${python.torchVersion}`);
+  if (managed.sizeBytes) parts.push(formatBytesShort(managed.sizeBytes));
+  return parts.length ? parts.join(" · ") : null;
 }
 
 export function installProgress(state: EngineInstall): string {

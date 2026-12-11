@@ -1786,3 +1786,138 @@ describe("vLLM from its official container (row 42)", () => {
     );
   });
 });
+
+describe("vLLM installed by Eugene (row 73)", () => {
+  const IMAGE = "vllm/vllm-openai@sha256:" + "e".repeat(64);
+
+  function engines(vllm: Record<string, unknown>) {
+    handlers.set("GET agent/v1/engines", () => ({
+      status: 200,
+      body: {
+        containerRuntime: { kind: "docker", version: "27.3.1", usable: true, gpus: true },
+        engines: [
+          {
+            engine: "vllm",
+            available: false,
+            modelFormats: ["safetensors"],
+            container: { image: IMAGE, version: "0.35.0", source: "pinned", installable: true },
+            ...vllm,
+          },
+        ],
+      },
+    }));
+    handlers.set("GET agent/v1/engines/vllm/install", () => ({
+      status: 404,
+      body: { detail: "no install yet" },
+    }));
+    handlers.set("POST agent/v1/engines/vllm/install", () => ({
+      status: 202,
+      body: { engine: "vllm", state: "resolving", message: "preparing to install vLLM 0.35.0" },
+    }));
+  }
+
+  const LINUX = {
+    policy: "managed",
+    installable: true,
+    latestVersion: "0.35.0",
+    reason: "vLLM 0.35.0 with PyTorch for CUDA",
+  };
+
+  function installBodies(): unknown[] {
+    return vi
+      .mocked(fetch)
+      .mock.calls.filter(([, init]) => init?.method === "POST")
+      .filter(([url]) => String(url).endsWith("/v1/engines/vllm/install"))
+      .map(([, init]) => JSON.parse(String(init?.body ?? "{}")));
+  }
+
+  it("offers all three ways on Linux and installs with the compiler found on PATH", async () => {
+    engines({ acquisition: { ...LINUX, cCompiler: "/usr/bin/gcc" } });
+    render(<InferencePage />);
+    const ways = await screen.findByTestId("vllm-ways", {}, { timeout: 5000 });
+    expect(ways).toHaveTextContent(
+      "Runs here as: Installed by Eugene, Official container image, My own vLLM",
+    );
+    expect(screen.getByRole("textbox", { name: "C compiler for vLLM" })).toHaveValue(
+      "/usr/bin/gcc",
+    );
+    expect(screen.queryByTestId("engine-compiler-missing")).toBeNull();
+    await act(async () => {
+      screen.getByRole("button", { name: "Install vLLM" }).click();
+    });
+    await waitFor(() => expect(installBodies()).toEqual([{ cCompiler: "/usr/bin/gcc" }]));
+  });
+
+  it("with no compiler, says so and waits until the person points at one", async () => {
+    engines({ acquisition: LINUX });
+    render(<InferencePage />);
+    const missing = await screen.findByTestId("engine-compiler-missing", {}, { timeout: 5000 });
+    expect(missing).toHaveTextContent(
+      "vLLM needs a C compiler. Point Eugene at yours, or cancel the install until you have one.",
+    );
+    const button = screen.getByRole("button", { name: "Install vLLM" });
+    expect(button).toBeDisabled();
+    fireEvent.change(screen.getByRole("textbox", { name: "C compiler for vLLM" }), {
+      target: { value: "/opt/llvm/bin/clang" },
+    });
+    expect(screen.queryByTestId("engine-compiler-missing")).toBeNull();
+    expect(button).toBeEnabled();
+    await act(async () => {
+      button.click();
+    });
+    await waitFor(() => expect(installBodies()).toEqual([{ cCompiler: "/opt/llvm/bin/clang" }]));
+  });
+
+  it("the container install sends no compiler", async () => {
+    engines({ acquisition: { ...LINUX, cCompiler: "/usr/bin/gcc" } });
+    render(<InferencePage />);
+    const pull = await screen.findByRole(
+      "button",
+      { name: "Install vLLM container" },
+      { timeout: 5000 },
+    );
+    await act(async () => {
+      pull.click();
+    });
+    await waitFor(() => expect(installBodies()).toEqual([{ variant: "container" }]));
+  });
+
+  it("on Windows offers only the container and My own vLLM", async () => {
+    engines({
+      acquisition: {
+        policy: "manual",
+        installable: false,
+        manualInstall: { docsUrl: "https://docs.vllm.ai/" },
+      },
+    });
+    render(<InferencePage />);
+    const ways = await screen.findByTestId("vllm-ways", {}, { timeout: 5000 });
+    expect(ways).toHaveTextContent("Runs here as: Official container image, My own vLLM");
+    expect(ways).not.toHaveTextContent("Installed by Eugene");
+    expect(screen.queryByRole("textbox", { name: "C compiler for vLLM" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Install vLLM" })).toBeNull();
+  });
+
+  it("an installed vLLM names its Python, PyTorch and size", async () => {
+    engines({
+      available: true,
+      version: "0.35.0",
+      acquisition: { ...LINUX, cCompiler: "/usr/bin/gcc" },
+      managed: {
+        version: "0.35.0",
+        variant: "cuda",
+        binaryPath: "/var/lib/eugene/engines/vllm/0.35.0/venv/bin/vllm",
+        sizeBytes: 14_000_000_000,
+        python: {
+          interpreter: "/var/lib/eugene/engines/vllm/0.35.0/venv/bin/python",
+          pythonVersion: "3.12.8",
+          packageVersion: "0.35.0",
+          torchVersion: "2.14.0",
+        },
+      },
+    });
+    render(<InferencePage />);
+    const line = await screen.findByTestId("engine-python", {}, { timeout: 5000 });
+    expect(line).toHaveTextContent("Python 3.12.8 · PyTorch 2.14.0 · 14");
+  });
+});
