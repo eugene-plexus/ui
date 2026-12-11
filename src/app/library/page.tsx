@@ -8,6 +8,7 @@ import { DownloadsPanel } from "@/components/DownloadsPanel";
 import { LibraryFailure } from "@/components/LibraryFailure";
 import { NodePicker } from "@/components/NodePicker";
 import { OtherOllama } from "@/components/OllamaKeep";
+import { adaptersOf } from "@/components/LanguageAdapters";
 
 import { ModelDetail } from "./ModelDetail";
 import { EmptyDetail, ModelList, ScanBanner } from "./ModelList";
@@ -192,6 +193,7 @@ function LibraryPageInner() {
                 key={current.id}
                 moved={moved?.model.id === current.id ? moved : null}
                 model={current}
+                adapters={adaptersOf(current, models ?? [])}
                 engines={engines}
                 enginesError={enginesError}
                 eligibilityError={eligibilityError}

@@ -4023,6 +4023,13 @@ export interface components {
              *     its role and label in `x_eugene_plexus.role`. It resolves
              *     through the role's model slot.
              *
+             *     A LoRA adapter a local runtime holds (row 61) is listed as
+             *     `<alias>:<adapter>`, with `x_eugene_plexus.adapter` and
+             *     `base_model`. A request for it routes only to runtimes that
+             *     hold the adapter; a request for the alias reaches any replica
+             *     and gets the base model. A request for an adapter no runtime
+             *     holds is a 404 that names the runtimes of the base.
+             *
              *     Listed only when a door serves one of the model's surfaces
              *     (P1-4): an account's speech, image, video and transcription
              *     models appear as their doors are built, under the ids they
@@ -4064,6 +4071,13 @@ export interface components {
         ModelRoutingInfo: {
             /** @description Present on role:<name> entries only; absent on ordinary model entries. */
             role?: components["schemas"]["ModelRoleInfo"];
+            /**
+             * @description Row 61: the LoRA adapter this id applies to its base model
+             *     (`<base_model>:<adapter>`). Absent on every other entry.
+             */
+            adapter?: string;
+            /** @description Row 61, with `adapter`, the base model's id. */
+            base_model?: string;
             /** @description Names of the inference-drivers currently serving this model. */
             drivers?: string[];
             /** @description Distinct wire protocols behind this model. */

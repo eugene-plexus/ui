@@ -2016,6 +2016,20 @@ export interface components {
             /** @description The backend's display name for the model, when it gives one. */
             name?: string;
             /**
+             * @description Row 61: this entry is the driver's runtime model with the named
+             *     LoRA adapter applied, and its `id` is `<model id>:<adapter>`.
+             *     The companion driver of a runtime that holds adapters
+             *     (`RuntimeSpec.adapters`) lists one such entry for each adapter
+             *     its engine reports loaded (llama-server's `/lora-adapters`,
+             *     vLLM's `/v1/models`), or each one declared while the engine
+             *     does not answer, so a stopped runtime can still be woken for
+             *     it. A request for this `id` gets the adapter applied to that
+             *     request only (llama-server: `lora: [{id, scale: 1}]`; vLLM:
+             *     the adapter's name as `model`); a request for the base `id`
+             *     gets every adapter at scale 0. Absent on every other entry.
+             */
+            adapter?: string;
+            /**
              * @description What this driver actually sends to its backend, when that
              *     differs from `id`. Exists because some backends' served name
              *     is not ours to choose: `mlx_lm.server` answers only to

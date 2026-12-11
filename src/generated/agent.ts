@@ -7480,7 +7480,54 @@ export interface components {
              *     restarts nothing in the engine: they apply per request.
              */
             loras?: components["schemas"]["LoraStackEntry"][];
+            /**
+             * @description `llama_cpp` and `vllm` only (row 61): LoRA adapters loaded
+             *     beside the model, each applied only to a request for
+             *     `<modelAlias>:<name>`; a request for the alias alone gets the
+             *     base. Resolved to this node's spelling at every spawn, as
+             *     `modelPath` is.
+             *
+             *     * llama.cpp: `--lora <path>` for each, in order, and
+             *       `--lora-init-without-apply`, so every adapter starts at
+             *       scale 0 and the companion driver applies one per request
+             *       (`lora: [{id, scale: 1}]`, by the id `/lora-adapters`
+             *       gives it).
+             *     * vLLM: `--enable-lora`, `--lora-modules <name>=<path>` for
+             *       each, `--max-loras` the count and `--max-lora-rank` the
+             *       largest `rank` given; the companion sends the adapter's
+             *       name as `model`.
+             *
+             *     Refused at declaration on any other engine, or with two
+             *     entries of one name. The companion driver lists each adapter
+             *     the engine holds as its own model, so the gateway routes a
+             *     request for it only to runtimes that hold it. Changing them
+             *     restarts the engine.
+             */
+            adapters?: components["schemas"]["AdapterEntry"][];
             profile?: components["schemas"]["RuntimeProfile"];
+        };
+        /**
+         * @description One declared LoRA adapter of a runtime (`AdapterEntry`), with
+         *     what the running engine reports of it (row 61). Read back when
+         *     the runtime becomes ready: `GET /lora-adapters` on llama-server,
+         *     `GET /v1/models` on vLLM.
+         */
+        RuntimeAdapter: {
+            name: string;
+            path: string;
+            rank?: number;
+            /**
+             * @description True when the running engine lists this adapter; false when it
+             *     runs without it. Absent when no process runs, or the engine
+             *     could not be asked.
+             */
+            readonly loaded?: boolean;
+            /**
+             * @description llama-server's id for the adapter (its index in
+             *     `/lora-adapters`), which a request names to apply it. Absent
+             *     for vLLM, which takes the adapter's name.
+             */
+            readonly engineId?: number;
         };
         /**
          * @description The library profile this runtime was launched from, as the
@@ -7648,6 +7695,11 @@ export interface components {
             binary?: string;
             slots?: components["schemas"]["ImageSlotFiles"];
             loras?: components["schemas"]["LoraStackEntry"][];
+            /**
+             * @description As declared (`RuntimeSpec.adapters`), each with what the
+             *     running engine reports of it (row 61).
+             */
+            adapters?: components["schemas"]["RuntimeAdapter"][];
             profile?: components["schemas"]["RuntimeProfile"];
             /**
              * @description Name of the companion `inference-driver` component the agent
@@ -11287,6 +11339,40 @@ export interface components {
              * @default 1
              */
             weight: number;
+        };
+        /**
+         * @description One LoRA adapter a language model's runtime holds beside its base
+         *     (row 61). Unlike an image model's LoRA stack (`LoraStackEntry`),
+         *     an adapter is not applied to every request: the engine loads it
+         *     and applies it only to a request for `<model alias>:<name>`. A
+         *     request for the model's own alias gets the base model alone. The
+         *     same shape on a profile (`ModelProfileSpec.adapters`) and a
+         *     runtime (`RuntimeSpec.adapters`), so composing one into the other
+         *     is a copy.
+         */
+        AdapterEntry: {
+            /**
+             * @description What a client adds to the model's alias to ask for this
+             *     adapter: `<alias>:<name>` on `GET /v1/models`. Unique within
+             *     one profile or runtime. No `:` or `/`, so the joined id reads
+             *     one way.
+             */
+            name: string;
+            /**
+             * @description The adapter, as the library spells it (`LibraryModel.path` of
+             *     an item whose `kind` is `lora` and whose `lora.task` is
+             *     `text`): a GGUF adapter file for llama.cpp, an adapter folder
+             *     (`adapter_config.json`) for vLLM. A node resolves it to its
+             *     own spelling at every spawn.
+             */
+            path: string;
+            /**
+             * @description The adapter's rank, as the library read it
+             *     (`LoraDetail.rank`). vLLM must be told the largest rank it
+             *     will load (`--max-lora-rank`); llama.cpp reads it from the
+             *     file and ignores this.
+             */
+            rank?: number;
         };
         /**
          * @description Ordered card ordinals from this node's ComputeDevice inventory;

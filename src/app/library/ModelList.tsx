@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useMemo, useRef, useState } from "react";
 
+import { isTextAdapter } from "@/components/ImageParts";
 import { SearchModelsShelf } from "@/components/SearchModelsShelf";
 import { type ModelEligibility, LEVEL_CLASS, LEVEL_SHORT, LEVEL_WORDS } from "@/lib/eligibility";
 import { engineName as engineLabel } from "@/lib/issues";
@@ -105,6 +106,14 @@ export function ModelList({
   const all = models ?? [];
   const needle = query.trim().toLowerCase();
   const shown = needle ? all.filter((m) => matchesFilter(m, needle)) : all;
+  // Row 61: how many of the Library's adapters fit each model.
+  const adapterCounts = new Map<string, number>();
+  for (const item of all) {
+    if (!isTextAdapter(item)) continue;
+    for (const base of item.lora?.baseModelIds ?? []) {
+      adapterCounts.set(base, (adapterCounts.get(base) ?? 0) + 1);
+    }
+  }
   // Kept while a filter is typed even if the list shrinks under the
   // threshold (a model forgotten mid-filter), so the box never vanishes
   // with text still in it and the list still narrowed.
@@ -250,6 +259,14 @@ export function ModelList({
               {(m.profileCount ?? 0) > 0 && (
                 <span title="saved launch profiles">
                   {m.profileCount} profile{m.profileCount === 1 ? "" : "s"}
+                </span>
+              )}
+              {(adapterCounts.get(m.id) ?? 0) > 0 && (
+                <span
+                  data-testid="model-list-adapters"
+                  title="LoRA adapters in the Library that fit this model"
+                >
+                  {adapterCounts.get(m.id)} adapter{adapterCounts.get(m.id) === 1 ? "" : "s"}
                 </span>
               )}
               {level && (
