@@ -140,7 +140,16 @@ describe("recipes", () => {
     // - Claude Code (`ANTHROPIC_BASE_URL`) appends `/v1/messages` itself.
     // - Gemini CLI (`GOOGLE_GEMINI_BASE_URL`) and Google GenAI SDK (`base_url`)
     //   append `/v1beta/models/...` themselves (measured in row 58).
-    const exceptions = new Set(["Claude Code", "Gemini CLI", "Google GenAI SDK"]);
+    // - Antigravity CLI speaks the Gemini API, like Gemini CLI (row 79).
+    // - The MCP recipes name `/mcp`, which sits beside `/v1` (row 79).
+    const exceptions = new Set([
+      "Claude Code",
+      "Gemini CLI",
+      "Google GenAI SDK",
+      "Antigravity CLI",
+      "Claude Code (MCP)",
+      "Gemini CLI (MCP)",
+    ]);
     let checked = 0;
     for (const recipe of made) {
       if (exceptions.has(recipe.name)) continue;
@@ -498,6 +507,47 @@ describe("recipes", () => {
       expect(one.snippet).not.toContain('base_url="http://192.168.1.20:8080/v1');
       expect(one.snippet).toContain(`api_key=${JSON.stringify(STRINGS.key)}`);
       expect(one.snippet).toContain(`model=${JSON.stringify('odd"id\\x')}`);
+    });
+  });
+
+  describe("Antigravity CLI and the MCP recipes (row 79)", () => {
+    it("points Antigravity CLI at the Gemini door with modelProvider gemini", () => {
+      const one = made.find((r) => r.name === "Antigravity CLI")!;
+      expect(one.snippet).toBe(
+        `GOOGLE_GEMINI_BASE_URL=http://192.168.1.20:8080\nGEMINI_API_KEY=${STRINGS.key}`,
+      );
+      // agy refuses a model name it does not know, so no GEMINI_MODEL line.
+      expect(one.snippet).not.toContain("GEMINI_MODEL");
+      expect(JSON.parse(one.then!.snippet)).toEqual({ modelProvider: "gemini" });
+      expect(one.then!.where).toContain("antigravity-cli/settings.json");
+      expect(one.note).toContain("role:chat");
+    });
+
+    it("adds Eugene's MCP server to Claude Code at /mcp, the key off the command line", () => {
+      const one = made.find((r) => r.name === "Claude Code (MCP)")!;
+      // Claude Code keeps the variable's name as written and reads the variable when
+      // it starts (measured with Claude Code in a scratch config, row 79).
+      expect(one.snippet).toBe(
+        "claude mcp add-json --scope user eugene-plexus " +
+          '\'{"type":"http","url":"http://192.168.1.20:8080/mcp",' +
+          '"headers":{"Authorization":"Bearer ${EUGENE_API_KEY}"}}\'',
+      );
+      expect(one.snippet).not.toContain(STRINGS.key);
+      expect(one.then!.snippet).toBe(`EUGENE_API_KEY=${STRINGS.key}`);
+    });
+
+    it("gives Gemini CLI httpUrl in its settings file, the key in a variable", () => {
+      const one = made.find((r) => r.name === "Gemini CLI (MCP)")!;
+      const entry = JSON.parse(one.snippet).mcpServers["eugene-plexus"];
+      expect(entry).toEqual({
+        httpUrl: "http://192.168.1.20:8080/mcp",
+        headers: { Authorization: "Bearer ${EUGENE_API_KEY}" },
+      });
+      expect(one.then!.snippet).toBe(`EUGENE_API_KEY=${STRINGS.key}`);
+      // A command line with the key in it stays in the shell's history.
+      for (const recipe of made.filter((r) => r.name.endsWith("(MCP)"))) {
+        expect(recipe.snippet).not.toContain(STRINGS.key);
+      }
     });
   });
 

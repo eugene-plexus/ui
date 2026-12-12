@@ -17,6 +17,12 @@
  * report.
  */
 
+import {
+  KEY_VARIABLE,
+  claudeCodeMcpCommand,
+  geminiCliMcpConfig,
+  mcpAddress,
+} from "./antigravityPlugin";
 import type { ComponentPlacementList } from "./types";
 
 // --- where the records live ------------------------------------------
@@ -269,7 +275,82 @@ export function geminiBaseUrl(s: Strings): string {
  * with `GOOGLE_GEMINI_BASE_URL` taking the bare origin without `/v1`.
  */
 export function recipes(s: Strings): Recipe[] {
-  return [claudeCode(s), codex(s), geminiCli(s), ...openAiRecipes(s)];
+  return [
+    claudeCode(s),
+    codex(s),
+    geminiCli(s),
+    antigravityCli(s),
+    ...mcpRecipes(s),
+    ...openAiRecipes(s),
+  ];
+}
+
+/**
+ * Antigravity CLI (`agy`), measured with 1.5.26 in row 79
+ * (`specs/docs/design/rows/row-79.md`).
+ *
+ * - `modelProvider: "gemini"` in its settings file, with `GEMINI_API_KEY`
+ *   and `GOOGLE_GEMINI_BASE_URL`, makes it speak the Gemini API to that
+ *   origin: `POST /v1beta/models/<name>:streamGenerateContent`, key in
+ *   `x-goog-api-key`. The gateway's Gemini door answers it.
+ * - It asks only for Gemini model names (it refuses any other `--model`),
+ *   so the request reaches `role:chat` unless the name is mapped.
+ * - Each turn carries its own system prompt and tools, about 42 KB.
+ */
+function antigravityCli(s: Strings): Recipe {
+  return {
+    name: "Antigravity CLI",
+    where: "Environment variables, set where you start agy",
+    snippet: [`GOOGLE_GEMINI_BASE_URL=${geminiBaseUrl(s)}`, `GEMINI_API_KEY=${s.key}`].join("\n"),
+    note:
+      "No /v1 on the base URL: agy adds /v1beta itself. agy asks for Gemini model names, which " +
+      "go to role:chat unless mapped under Settings → Gateway → Gemini model names. Each turn " +
+      "sends about 16,000 tokens of instructions and tools, so choose a model with a larger " +
+      "context. To keep agy on Google and hand work to your models instead, use the " +
+      "Antigravity plugin below.",
+    then: {
+      where:
+        "~/.gemini/antigravity-cli/settings.json (merge it in), or a file for one session " +
+        "with agy --settings <file>",
+      snippet: JSON.stringify({ modelProvider: "gemini" }, null, 2),
+    },
+  };
+}
+
+/**
+ * Eugene's MCP server (row 79): the apps keep their own model and get
+ * `list_models`, `model_status`, `ask_model` and `embed` as tools. The
+ * address is `/mcp` on the origin, beside `/v1`, not under it.
+ */
+function mcpRecipes(s: Strings): Recipe[] {
+  const address = mcpAddress(s.baseUrl);
+  const what =
+    "Adds your models as tools: the app keeps its own model and can list yours, ask one, " +
+    "or make embeddings. Each call counts against this key's limits.";
+  const variable = {
+    where: "Environment variable, set where you start it",
+    snippet: `${KEY_VARIABLE}=${s.key}`,
+  };
+  return [
+    {
+      name: "Claude Code (MCP)",
+      where: "A terminal (PowerShell, or any POSIX shell)",
+      snippet: claudeCodeMcpCommand(address),
+      note:
+        `${what} The command names ${KEY_VARIABLE}, not the key, so the key stays out of your ` +
+        "shell's history: Claude Code reads the variable each time it starts.",
+      then: variable,
+    },
+    {
+      name: "Gemini CLI (MCP)",
+      where: "~/.gemini/settings.json (merge it in)",
+      snippet: geminiCliMcpConfig(address),
+      note:
+        `${what} Gemini CLI reads ${KEY_VARIABLE} when it starts. httpUrl works in every ` +
+        "Gemini CLI version. Avoid gemini mcp add --header: it puts the key on the command line.",
+      then: variable,
+    },
+  ];
 }
 
 /**
