@@ -4,8 +4,8 @@ import {
   PLUGIN_NAME,
   SERVER_NAME,
   antigravityMcpConfig,
+  KEY_VARIABLE,
   claudeCodeMcpCommand,
-  geminiCliMcpCommand,
   geminiCliMcpConfig,
   mcpAddress,
   pluginFiles,
@@ -31,18 +31,23 @@ describe("each client's own spelling", () => {
     expect(entry).toEqual({ serverUrl: ADDRESS, headers: { Authorization: `Bearer ${KEY}` } });
   });
 
-  it("gives Gemini CLI httpUrl, since its url is the old SSE transport", () => {
-    const entry = JSON.parse(geminiCliMcpConfig(ADDRESS, KEY)).mcpServers[SERVER_NAME];
-    expect(entry).toEqual({ httpUrl: ADDRESS, headers: { Authorization: `Bearer ${KEY}` } });
+  it("gives Gemini CLI httpUrl, with the key read from a variable", () => {
+    const entry = JSON.parse(geminiCliMcpConfig(ADDRESS)).mcpServers[SERVER_NAME];
+    expect(entry).toEqual({
+      httpUrl: ADDRESS,
+      headers: { Authorization: "Bearer ${" + KEY_VARIABLE + "}" },
+    });
   });
 
-  it("writes each CLI's own add command over Streamable HTTP", () => {
-    expect(claudeCodeMcpCommand(ADDRESS, KEY)).toBe(
-      `claude mcp add --transport http eugene-plexus ${ADDRESS} --header "Authorization: Bearer ${KEY}"`,
-    );
-    expect(geminiCliMcpCommand(ADDRESS, KEY)).toBe(
-      `gemini mcp add --transport http --scope user --header "Authorization: Bearer ${KEY}" eugene-plexus ${ADDRESS}`,
-    );
+  it("writes Claude Code's command with the variable, never the key", () => {
+    const command = claudeCodeMcpCommand(ADDRESS);
+    expect(command.startsWith("claude mcp add-json --scope user eugene-plexus '")).toBe(true);
+    const json = JSON.parse(command.slice(command.indexOf("'") + 1, -1));
+    expect(json).toEqual({
+      type: "http",
+      url: ADDRESS,
+      headers: { Authorization: "Bearer ${" + KEY_VARIABLE + "}" },
+    });
   });
 });
 

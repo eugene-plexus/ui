@@ -24,10 +24,12 @@ export function ConnectAntigravity({
   freshKey: string | null;
 }) {
   const [key, setKey] = useState(freshKey ?? "");
-  // A key made after the card opened takes the field, unless one was typed.
+  const [typed, setTyped] = useState(false);
+  // A key made after the card opened takes the field, unless one was typed: the
+  // person chose that one, and a key made for another app must not replace it.
   useEffect(() => {
-    if (freshKey) setKey(freshKey);
-  }, [freshKey]);
+    if (freshKey && !typed) setKey(freshKey);
+  }, [freshKey, typed]);
 
   const address = baseUrl ? mcpAddress(baseUrl) : "";
   const chosen = key.trim();
@@ -62,7 +64,11 @@ export function ConnectAntigravity({
         <input
           type="password"
           value={key}
-          onChange={(e) => setKey(e.target.value)}
+          onChange={(e) => {
+            setKey(e.target.value);
+            // Emptied, the field takes the next key made again.
+            setTyped(e.target.value.trim() !== "");
+          }}
           aria-label="Key for the plugin"
           data-testid="antigravity-key"
           placeholder="Key for the plugin"

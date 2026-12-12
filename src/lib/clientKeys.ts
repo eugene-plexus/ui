@@ -18,8 +18,8 @@
  */
 
 import {
+  KEY_VARIABLE,
   claudeCodeMcpCommand,
-  geminiCliMcpCommand,
   geminiCliMcpConfig,
   mcpAddress,
 } from "./antigravityPlugin";
@@ -327,24 +327,28 @@ function mcpRecipes(s: Strings): Recipe[] {
   const what =
     "Adds your models as tools: the app keeps its own model and can list yours, ask one, " +
     "or make embeddings. Each call counts against this key's limits.";
+  const variable = {
+    where: "Environment variable, set where you start it",
+    snippet: `${KEY_VARIABLE}=${s.key}`,
+  };
   return [
     {
       name: "Claude Code (MCP)",
-      where: "A terminal",
-      snippet: claudeCodeMcpCommand(address, s.key),
-      note: what,
+      where: "A terminal (PowerShell, or any POSIX shell)",
+      snippet: claudeCodeMcpCommand(address),
+      note:
+        `${what} The command names ${KEY_VARIABLE}, not the key, so the key stays out of your ` +
+        "shell's history: Claude Code reads the variable each time it starts.",
+      then: variable,
     },
     {
       name: "Gemini CLI (MCP)",
       where: "~/.gemini/settings.json (merge it in)",
-      snippet: geminiCliMcpConfig(address, s.key),
+      snippet: geminiCliMcpConfig(address),
       note:
-        `${what} httpUrl works in every Gemini CLI version. The command below writes url with ` +
-        'type "http" instead, which Gemini CLI 0.73 and later read the same way.',
-      then: {
-        where: "Or let Gemini CLI write it, in a terminal",
-        snippet: geminiCliMcpCommand(address, s.key),
-      },
+        `${what} Gemini CLI reads ${KEY_VARIABLE} when it starts. httpUrl works in every ` +
+        "Gemini CLI version. Avoid gemini mcp add --header: it puts the key on the command line.",
+      then: variable,
     },
   ];
 }

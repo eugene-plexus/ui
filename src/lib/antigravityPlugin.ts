@@ -54,13 +54,13 @@ export function antigravityMcpConfig(address: string, key: string): string {
  * (what `gemini mcp add --transport http` writes) and still takes `httpUrl`;
  * older versions read a bare `url` as SSE.
  */
-export function geminiCliMcpConfig(address: string, key: string): string {
+export function geminiCliMcpConfig(address: string): string {
   return JSON.stringify(
     {
       mcpServers: {
         [SERVER_NAME]: {
           httpUrl: address,
-          headers: { Authorization: `Bearer ${key}` },
+          headers: { Authorization: BEARER_FROM_VARIABLE },
         },
       },
     },
@@ -69,14 +69,24 @@ export function geminiCliMcpConfig(address: string, key: string): string {
   );
 }
 
-/** Claude Code's own command for a Streamable HTTP server with a header. */
-export function claudeCodeMcpCommand(address: string, key: string): string {
-  return `claude mcp add --transport http ${SERVER_NAME} ${address} --header "Authorization: Bearer ${key}"`;
-}
+/**
+ * The variable the MCP recipes read the key from, the same one Codex's recipe
+ * names. The key stays off the command line (a shell keeps its history) and
+ * out of the settings files: Claude Code and Gemini CLI both read
+ * `${EUGENE_API_KEY}` in a header when they start (measured with each in a
+ * scratch config, row 79).
+ */
+export const KEY_VARIABLE = "EUGENE_API_KEY";
+const BEARER_FROM_VARIABLE = "Bearer ${" + KEY_VARIABLE + "}";
 
-/** Gemini CLI's own command. 0.73.0 writes `url` and `type: "http"`, the same server. */
-export function geminiCliMcpCommand(address: string, key: string): string {
-  return `gemini mcp add --transport http --scope user --header "Authorization: Bearer ${key}" ${SERVER_NAME} ${address}`;
+/**
+ * Claude Code's command for a Streamable HTTP server. `add-json` in single
+ * quotes keeps `${EUGENE_API_KEY}` as written (PowerShell and POSIX shells
+ * alike); Claude Code reads the variable each time it starts.
+ */
+export function claudeCodeMcpCommand(address: string): string {
+  const entry = { type: "http", url: address, headers: { Authorization: BEARER_FROM_VARIABLE } };
+  return `claude mcp add-json --scope user ${SERVER_NAME} '${JSON.stringify(entry)}'`;
 }
 
 /**

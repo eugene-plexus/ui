@@ -72,6 +72,25 @@ describe("the Antigravity plugin download", () => {
     expect((await configIn(caught.blob())).headers.Authorization).toBe("Bearer fresh-EXAMPLE");
   });
 
+  it("keeps a key the person typed when a new key is made", () => {
+    const { rerender } = render(
+      <ConnectAntigravity baseUrl="http://192.168.1.20:8080/v1" freshKey={null} />,
+    );
+    fireEvent.change(screen.getByTestId("antigravity-key"), {
+      target: { value: "typed-EXAMPLE" },
+    });
+    rerender(<ConnectAntigravity baseUrl="http://192.168.1.20:8080/v1" freshKey="fresh-EXAMPLE" />);
+    expect(screen.getByTestId("antigravity-key")).toHaveValue("typed-EXAMPLE");
+  });
+
+  it("takes a key made after the card opened, when none was typed", () => {
+    const { rerender } = render(
+      <ConnectAntigravity baseUrl="http://192.168.1.20:8080/v1" freshKey={null} />,
+    );
+    rerender(<ConnectAntigravity baseUrl="http://192.168.1.20:8080/v1" freshKey="fresh-EXAMPLE" />);
+    expect(screen.getByTestId("antigravity-key")).toHaveValue("fresh-EXAMPLE");
+  });
+
   it("says why it cannot make one without an address", () => {
     render(<ConnectAntigravity baseUrl="" freshKey="fresh-EXAMPLE" />);
     expect(screen.getByTestId("antigravity-download")).toBeDisabled();

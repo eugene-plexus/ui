@@ -523,23 +523,31 @@ describe("recipes", () => {
       expect(one.note).toContain("role:chat");
     });
 
-    it("adds Eugene's MCP server to Claude Code at /mcp, beside /v1", () => {
+    it("adds Eugene's MCP server to Claude Code at /mcp, the key off the command line", () => {
       const one = made.find((r) => r.name === "Claude Code (MCP)")!;
+      // Claude Code keeps the variable's name as written and reads the variable when
+      // it starts (measured with Claude Code in a scratch config, row 79).
       expect(one.snippet).toBe(
-        "claude mcp add --transport http eugene-plexus http://192.168.1.20:8080/mcp " +
-          `--header "Authorization: Bearer ${STRINGS.key}"`,
+        "claude mcp add-json --scope user eugene-plexus " +
+          '\'{"type":"http","url":"http://192.168.1.20:8080/mcp",' +
+          '"headers":{"Authorization":"Bearer ${EUGENE_API_KEY}"}}\'',
       );
+      expect(one.snippet).not.toContain(STRINGS.key);
+      expect(one.then!.snippet).toBe(`EUGENE_API_KEY=${STRINGS.key}`);
     });
 
-    it("gives Gemini CLI httpUrl and the command that writes it", () => {
+    it("gives Gemini CLI httpUrl in its settings file, the key in a variable", () => {
       const one = made.find((r) => r.name === "Gemini CLI (MCP)")!;
       const entry = JSON.parse(one.snippet).mcpServers["eugene-plexus"];
       expect(entry).toEqual({
         httpUrl: "http://192.168.1.20:8080/mcp",
-        headers: { Authorization: `Bearer ${STRINGS.key}` },
+        headers: { Authorization: "Bearer ${EUGENE_API_KEY}" },
       });
-      expect(one.then!.snippet).toContain("gemini mcp add --transport http");
-      expect(one.then!.snippet).toContain("http://192.168.1.20:8080/mcp");
+      expect(one.then!.snippet).toBe(`EUGENE_API_KEY=${STRINGS.key}`);
+      // A command line with the key in it stays in the shell's history.
+      for (const recipe of made.filter((r) => r.name.endsWith("(MCP)"))) {
+        expect(recipe.snippet).not.toContain(STRINGS.key);
+      }
     });
   });
 
