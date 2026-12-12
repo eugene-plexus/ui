@@ -10,6 +10,7 @@ import {
 } from "./ClientKeyLimitsEditor";
 
 import { ConfirmButton } from "@/components/ConfirmButton";
+import { ConnectAntigravity } from "@/components/ConnectAntigravity";
 import { CopyButton } from "@/components/CopyButton";
 import { More } from "@/components/Help";
 import { ApiError, api, describeError } from "@/lib/api";
@@ -866,6 +867,7 @@ export function UseFromAppsCard({
             </div>
           ))}
       </div>
+      <ConnectAntigravity baseUrl={display} freshKey={keyString} />
     </section>
   );
 }

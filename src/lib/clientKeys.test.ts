@@ -140,7 +140,16 @@ describe("recipes", () => {
     // - Claude Code (`ANTHROPIC_BASE_URL`) appends `/v1/messages` itself.
     // - Gemini CLI (`GOOGLE_GEMINI_BASE_URL`) and Google GenAI SDK (`base_url`)
     //   append `/v1beta/models/...` themselves (measured in row 58).
-    const exceptions = new Set(["Claude Code", "Gemini CLI", "Google GenAI SDK"]);
+    // - Antigravity CLI speaks the Gemini API, like Gemini CLI (row 79).
+    // - The MCP recipes name `/mcp`, which sits beside `/v1` (row 79).
+    const exceptions = new Set([
+      "Claude Code",
+      "Gemini CLI",
+      "Google GenAI SDK",
+      "Antigravity CLI",
+      "Claude Code (MCP)",
+      "Gemini CLI (MCP)",
+    ]);
     let checked = 0;
     for (const recipe of made) {
       if (exceptions.has(recipe.name)) continue;
@@ -498,6 +507,39 @@ describe("recipes", () => {
       expect(one.snippet).not.toContain('base_url="http://192.168.1.20:8080/v1');
       expect(one.snippet).toContain(`api_key=${JSON.stringify(STRINGS.key)}`);
       expect(one.snippet).toContain(`model=${JSON.stringify('odd"id\\x')}`);
+    });
+  });
+
+  describe("Antigravity CLI and the MCP recipes (row 79)", () => {
+    it("points Antigravity CLI at the Gemini door with modelProvider gemini", () => {
+      const one = made.find((r) => r.name === "Antigravity CLI")!;
+      expect(one.snippet).toBe(
+        `GOOGLE_GEMINI_BASE_URL=http://192.168.1.20:8080\nGEMINI_API_KEY=${STRINGS.key}`,
+      );
+      // agy refuses a model name it does not know, so no GEMINI_MODEL line.
+      expect(one.snippet).not.toContain("GEMINI_MODEL");
+      expect(JSON.parse(one.then!.snippet)).toEqual({ modelProvider: "gemini" });
+      expect(one.then!.where).toContain("antigravity-cli/settings.json");
+      expect(one.note).toContain("role:chat");
+    });
+
+    it("adds Eugene's MCP server to Claude Code at /mcp, beside /v1", () => {
+      const one = made.find((r) => r.name === "Claude Code (MCP)")!;
+      expect(one.snippet).toBe(
+        "claude mcp add --transport http eugene-plexus http://192.168.1.20:8080/mcp " +
+          `--header "Authorization: Bearer ${STRINGS.key}"`,
+      );
+    });
+
+    it("gives Gemini CLI httpUrl and the command that writes it", () => {
+      const one = made.find((r) => r.name === "Gemini CLI (MCP)")!;
+      const entry = JSON.parse(one.snippet).mcpServers["eugene-plexus"];
+      expect(entry).toEqual({
+        httpUrl: "http://192.168.1.20:8080/mcp",
+        headers: { Authorization: `Bearer ${STRINGS.key}` },
+      });
+      expect(one.then!.snippet).toContain("gemini mcp add --transport http");
+      expect(one.then!.snippet).toContain("http://192.168.1.20:8080/mcp");
     });
   });
 

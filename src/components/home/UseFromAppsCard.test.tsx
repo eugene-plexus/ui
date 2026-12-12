@@ -275,6 +275,19 @@ describe("the recipes, as the card hands them out", () => {
     expect(within(recipe).getByTitle("Copy the Codex snippet")).toBeInTheDocument();
     expect(within(recipe).getByTitle("Copy the Codex key variable")).toBeInTheDocument();
   });
+
+  it("offers the Antigravity plugin with the gateway's /mcp address (row 79)", async () => {
+    render2();
+    await screen.findByText(/Registry status|every gateway/);
+    const plugin = screen.getByTestId("connect-antigravity");
+    // No key yet: the download says what is missing rather than make a dud.
+    expect(within(plugin).getByTestId("antigravity-download")).toBeDisabled();
+    fireEvent.change(within(plugin).getByTestId("antigravity-key"), {
+      target: { value: "pasted-EXAMPLE" },
+    });
+    expect(within(plugin).getByTestId("antigravity-download")).toBeEnabled();
+    expect(plugin).toHaveTextContent("http://192.168.1.20:8080/mcp");
+  });
 });
 
 describe("the address editor", () => {
