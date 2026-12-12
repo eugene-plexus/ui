@@ -338,7 +338,9 @@ function mcpRecipes(s: Strings): Recipe[] {
       name: "Gemini CLI (MCP)",
       where: "~/.gemini/settings.json (merge it in)",
       snippet: geminiCliMcpConfig(address, s.key),
-      note: `${what} Use httpUrl, not url: Gemini CLI reads url as the older SSE transport.`,
+      note:
+        `${what} httpUrl works in every Gemini CLI version. The command below writes url with ` +
+        'type "http" instead, which Gemini CLI 0.73 and later read the same way.',
       then: {
         where: "Or let Gemini CLI write it, in a terminal",
         snippet: geminiCliMcpCommand(address, s.key),

@@ -48,7 +48,12 @@ export function antigravityMcpConfig(address: string, key: string): string {
   );
 }
 
-/** Gemini CLI's `~/.gemini/settings.json` entry: `httpUrl`, since `url` is SSE there. */
+/**
+ * Gemini CLI's `~/.gemini/settings.json` entry, with `httpUrl`: every Gemini CLI
+ * version reads it as Streamable HTTP. 0.73.0 prefers `url` with `type: "http"`
+ * (what `gemini mcp add --transport http` writes) and still takes `httpUrl`;
+ * older versions read a bare `url` as SSE.
+ */
 export function geminiCliMcpConfig(address: string, key: string): string {
   return JSON.stringify(
     {
@@ -69,7 +74,7 @@ export function claudeCodeMcpCommand(address: string, key: string): string {
   return `claude mcp add --transport http ${SERVER_NAME} ${address} --header "Authorization: Bearer ${key}"`;
 }
 
-/** Gemini CLI's own command, which writes the `httpUrl` entry above. */
+/** Gemini CLI's own command. 0.73.0 writes `url` and `type: "http"`, the same server. */
 export function geminiCliMcpCommand(address: string, key: string): string {
   return `gemini mcp add --transport http --scope user --header "Authorization: Bearer ${key}" ${SERVER_NAME} ${address}`;
 }
