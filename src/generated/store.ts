@@ -47,7 +47,14 @@ export interface paths {
         delete: operations["deleteStoredFile"];
         options?: never;
         head?: never;
-        patch?: never;
+        /**
+         * Change when one of the owner's files ends (row 78).
+         * @description Sets the file's end to `expiresAfterSeconds` from now, with the bounds
+         *     of `POST /v1/files` (1 second to 30 days). It changes nothing else of
+         *     the file. The gateway uses it for a Gemini cached content's
+         *     `ttl`, so the cache keeps its name when its life is changed.
+         */
+        patch: operations["updateStoredFileEnd"];
         trace?: never;
     };
     "/v1/files/{fileId}/content": {
@@ -135,6 +142,13 @@ export interface paths {
          *     the blob folder and becomes a file. A failed check is a 400 that
          *     names it, and the upload stays `pending` so the caller can send
          *     the parts again.
+         *
+         *     With `partIds` left out, every part joins, in the order added; and
+         *     an upload that is already `completed` answers with its `file`
+         *     again (a client that lost the first answer sends the same call),
+         *     while the file lives; one that was deleted or has ended is the
+         *     404 of a missing file.
+         *     With `partIds` named, a completed upload is a 400, as before.
          */
         post: operations["completeStoredUpload"];
         delete?: never;
@@ -620,9 +634,18 @@ export interface components {
             createdAt: number;
             bytes: number;
         };
+        StoredFileEndRequest: {
+            /** @description Seconds from now until the file ends. */
+            expiresAfterSeconds: number;
+        };
         StoredUploadCompleteRequest: {
-            /** @description The parts, in the order they are joined. A part may be named once. */
-            partIds: string[];
+            /**
+             * @description The parts, in the order they are joined. A part may be named once.
+             *     Left out (row 78: the Gemini resumable upload, whose client never
+             *     sees a part id), every part the upload holds is joined, in the
+             *     order they were added.
+             */
+            partIds?: string[];
             /** @description OpenAI's check of the joined file. */
             md5?: string;
             /** @description Eugene's check of the joined file. */
@@ -1660,6 +1683,43 @@ export interface operations {
                     "application/json": components["schemas"]["StoredFileDeleted"];
                 };
             };
+            401: components["responses"]["Unauthorized"];
+            403: components["responses"]["Forbidden"];
+            404: components["responses"]["NotFound"];
+        };
+    };
+    updateStoredFileEnd: {
+        parameters: {
+            query?: never;
+            header: {
+                /**
+                 * @description Whose object this is, said by the gateway from its own admission
+                 *     (see the description above). Believed only beside a gateway's
+                 *     service token.
+                 */
+                "X-Eugene-Plexus-Owner": components["parameters"]["Owner"];
+            };
+            path: {
+                fileId: components["parameters"]["FileId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StoredFileEndRequest"];
+            };
+        };
+        responses: {
+            /** @description The file, with its new end. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StoredFile"];
+                };
+            };
+            400: components["responses"]["BadRequest"];
             401: components["responses"]["Unauthorized"];
             403: components["responses"]["Forbidden"];
             404: components["responses"]["NotFound"];

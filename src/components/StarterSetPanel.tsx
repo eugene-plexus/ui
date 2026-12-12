@@ -10,11 +10,14 @@ import type { EligibilityCandidate } from "@/lib/eligibility";
 import { fitQuery, fitQuestion, type NodeBudget } from "@/lib/nodeBudget";
 import {
   downloadSize,
-  isStale,
+  hubOffline,
+  licenceNote,
   orderedModels,
+  rankedOn,
   recommendedModel,
-  reviewedOn,
   shortName,
+  sourceLine,
+  starterArchitectures,
 } from "@/lib/starter";
 import type { EngineDescriptor, StarterModel, StarterSet } from "@/lib/types";
 import { useCandidateEligibility } from "@/lib/useEligibility";
@@ -28,15 +31,14 @@ import { useCandidateEligibility } from "@/lib/useEligibility";
  * candidate is four hundred thousand rows deep. This is the empty-query
  * view instead.
  *
- * **It renders when the hub is down**, because the endpoint behind it
- * makes no upstream call — every number was measured once by the review
- * that produced the list. Choosing a first model works offline; only
- * fetching it does not, and Download says so when it fails.
+ * **The picks are the hub's own** (row 80): its most downloaded chat
+ * model of each size class that this machine's llama.cpp build loads, so
+ * the request carries that build's architectures. The Library keeps the
+ * ranking for a day; when the hub cannot be reached it serves the last
+ * one, and the panel says so with its date.
  *
- * **The date is on the card.** A recommendation in a field that moves
- * monthly fails by going quietly out of date rather than by erroring, so
- * "Reviewed 16 Sep 2026" is shown and a list past the release window
- * says so outright (P4).
+ * **The date is on the card**: "Most downloaded on Hugging Face, as of
+ * 12 Dec 2026".
  */
 export function StarterSetPanel({
   budget,
@@ -70,6 +72,8 @@ export function StarterSetPanel({
   onOpenRepo: (repo: string) => void;
 }) {
   const [set, setSet] = useState<StarterSet | null>(null);
+  // A string, so a new engines array with the same list asks nothing again.
+  const architectures = useMemo(() => starterArchitectures(engines)?.join(",") ?? null, [engines]);
   const [error, setError] = useState<DisplayFailure | null>(null);
   const [attempt, setAttempt] = useState(0);
 
@@ -83,6 +87,7 @@ export function StarterSetPanel({
         const params = new URLSearchParams({
           contextLength: String(contextLength),
           ...fitQuery(budget),
+          ...(architectures ? { architectures } : {}),
         });
         const answer = await api.get<StarterSet>("library", `/v1/catalogue/starter?${params}`);
         if (cancelled) return;
@@ -99,7 +104,7 @@ export function StarterSetPanel({
     return () => {
       cancelled = true;
     };
-  }, [budget, contextLength, attempt]);
+  }, [budget, contextLength, attempt, architectures]);
 
   // What the review recorded of each entry, judged like any version.
   const facts = useMemo(
@@ -142,17 +147,27 @@ export function StarterSetPanel({
   if (!set) return <p className="text-sm text-[color:var(--muted)]">Loading suggestions…</p>;
 
   const models = orderedModels(set);
+  const offline = hubOffline(set);
+  const ranked = rankedOn(set);
   if (models.length === 0) {
     return (
-      <p className="text-sm text-[color:var(--muted)]">
-        No suggested models on this install. Search above by name; a family name or publisher works
-        better than a description.
-      </p>
+      <div className="space-y-1 text-sm text-[color:var(--muted)]">
+        <p data-testid="starter-empty">
+          {offline
+            ? `No suggested models: ${set.hub ?? "the hub"} cannot be reached now. Search above by name when it is back.`
+            : "No suggested models on this install. Search above by name; a family name or publisher works better than a description."}
+        </p>
+        {(set.notes ?? []).map((note) => (
+          <p key={note} className="text-[0.6875rem]">
+            {note}
+          </p>
+        ))}
+      </div>
     );
   }
 
   const pick = recommendedModel(set);
-  const reviewed = reviewedOn(set);
+  const source = sourceLine(set);
 
   return (
     <div data-testid="starter-set" className="max-w-4xl space-y-4">
@@ -221,10 +236,14 @@ export function StarterSetPanel({
       <div>
         <div className="mb-1.5 flex flex-wrap items-baseline justify-between gap-2">
           <h3 className="font-ui text-sm font-semibold">All suggestions</h3>
-          <p className="text-[0.6875rem] text-[color:var(--muted)]">
-            {reviewed && <>Reviewed {reviewed}. </>}
-            Ranked by how many people downloaded them in the last 30 days — the community&rsquo;s
-            judgement, not ours.
+          <p data-testid="starter-source" className="text-[0.6875rem] text-[color:var(--muted)]">
+            {source && <>{source} </>}
+            {set.source !== "configured" && (
+              <>
+                Ranked by how many people downloaded them in the last 30 days — the
+                community&rsquo;s judgement, not ours.
+              </>
+            )}
           </p>
         </div>
         <ul className="space-y-2">
@@ -246,6 +265,15 @@ export function StarterSetPanel({
                   <p className="truncate text-[0.6875rem] text-[color:var(--muted)]">
                     {model.repo}
                     {model.license && <> · {model.license}</>}
+                    {licenceNote(model) && (
+                      <span
+                        data-testid="starter-licence-note"
+                        className="text-[color:var(--status-warn-fg)]"
+                      >
+                        {" "}
+                        · {licenceNote(model)}
+                      </span>
+                    )}
                     {model.maxContextLength != null && (
                       <> · fits up to {model.maxContextLength.toLocaleString()} tokens here</>
                     )}
@@ -292,10 +320,13 @@ export function StarterSetPanel({
         </ul>
       </div>
 
-      {isStale(set) && (
-        <p className="status-warn rounded-[var(--radius)] border px-3 py-2 text-sm">
-          This list was last reviewed {set.reviewedDaysAgo} days ago. New models come out every
-          month, so search above for anything newer.
+      {offline && (
+        <p
+          data-testid="starter-offline"
+          className="status-warn rounded-[var(--radius)] border px-3 py-2 text-sm"
+        >
+          {set.hub ?? "The hub"} cannot be reached now. These are its most downloaded models as of{" "}
+          {ranked ?? "the last ranking"}.
         </p>
       )}
       {(set.notes ?? []).map((note) => (

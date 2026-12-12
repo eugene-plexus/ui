@@ -1314,9 +1314,9 @@ describe("the starter set's Download", () => {
   beforeEach(() => {
     handlers.set("GET library/v1/catalogue/starter", () =>
       ok({
-        reviewed: "2026-09-16",
-        reviewedDaysAgo: 0,
-        source: "shipped",
+        rankedAt: "2026-12-12T09:30:00Z",
+        hub: "Hugging Face",
+        source: "hub",
         models: [
           {
             sizeClass: "30B",
@@ -1426,7 +1426,7 @@ describe("the machine line", () => {
 describe("the Search models shelf (MR3)", () => {
   beforeEach(() => {
     handlers.set("GET library/v1/catalogue/starter", () =>
-      ok({ reviewed: "2026-09-16", reviewedDaysAgo: 0, source: "shipped", models: [] }),
+      ok({ rankedAt: "2026-12-12T09:30:00Z", hub: "Hugging Face", source: "hub", models: [] }),
     );
   });
 

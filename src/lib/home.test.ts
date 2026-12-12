@@ -34,13 +34,13 @@ const AMISH_STATION: NodeIdentity = {
   ],
 };
 
-// The shipped list as the library serves it, trimmed to the two fields
+// A ranked set as the library serves it, trimmed to the two fields
 // this module reads. Scored against a 29 GiB card, which is what makes
 // the 30B the recommendation rather than an arbitrary pick.
 const STARTER = {
-  reviewed: "2026-09-16",
-  reviewedDaysAgo: 0,
-  source: "shipped",
+  rankedAt: "2026-12-12T09:30:00Z",
+  hub: "Hugging Face",
+  source: "hub",
   models: [
     {
       sizeClass: "4B",

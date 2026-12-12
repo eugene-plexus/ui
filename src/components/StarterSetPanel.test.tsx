@@ -26,9 +26,9 @@ function entry(over: Record<string, unknown>) {
 }
 
 const SET = {
-  reviewed: "2026-09-30",
-  reviewedDaysAgo: 0,
-  source: "shipped",
+  rankedAt: "2026-12-12T09:30:00Z",
+  hub: "Hugging Face",
+  source: "hub",
   models: [
     entry({
       sizeClass: "30B MoE",
@@ -130,7 +130,7 @@ it("lets the recommended MoE pick's reason say how it runs, and adds no spill wo
   expect(card).not.toHaveTextContent("partial offload");
 });
 
-it("gives every entry Troy's dot, judged by the Library from what the review recorded", async () => {
+it("gives every entry Troy's dot, judged by the Library from the facts the ranking read", async () => {
   const facts = (id: string) => ({ id, format: "gguf", architecture: "qwen3moe" });
   const withFacts = {
     ...SET,
@@ -210,4 +210,112 @@ it("announces a failed load, with its cause", async () => {
   renderPanel();
   const alert = await screen.findByRole("alert");
   expect(alert).toHaveTextContent("could not be loaded");
+});
+
+it("says the picks are the hub's most downloaded, and when they were counted", async () => {
+  // Row 80: no curated list; the line names the source and its date.
+  renderPanel();
+  const source = await screen.findByTestId("starter-source");
+  expect(source).toHaveTextContent(/^Most downloaded on Hugging Face, as of .*2026\. Ranked by/);
+  expect(screen.queryByTestId("starter-offline")).toBeNull();
+});
+
+it("marks a licence outside the common open ones on its row, and still offers it", async () => {
+  // S80-C3: the mark, never a filter.
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        ...SET,
+        models: [
+          { ...SET.models[0], openLicense: false },
+          { ...SET.models[1], openLicense: true },
+        ],
+      }),
+    ),
+  );
+  renderPanel();
+  await waitFor(() => expect(screen.getAllByTestId("starter-row")).toHaveLength(2));
+  const notes = screen.getAllByTestId("starter-licence-note");
+  expect(notes).toHaveLength(1);
+  expect(notes[0]).toHaveTextContent("read the licence before commercial use");
+  const moe = screen
+    .getAllByTestId("starter-row")
+    .find((row) => row.getAttribute("data-size-class") === "30B MoE")!;
+  expect(within(moe).getByTestId("starter-licence-note")).toBeInTheDocument();
+});
+
+it("says the hub cannot be reached and keeps the last ranking's picks", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ...SET, hubReachable: false })),
+  );
+  renderPanel();
+  const offline = await screen.findByTestId("starter-offline");
+  expect(offline).toHaveTextContent(
+    /^Hugging Face cannot be reached now\. These are its most downloaded models as of .*2026\.$/,
+  );
+  expect(screen.getAllByTestId("starter-row")).toHaveLength(2);
+});
+
+it("says the hub cannot be reached when there is nothing to show yet", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () =>
+      Response.json({
+        source: "hub",
+        hub: "Hugging Face",
+        hubReachable: false,
+        models: [],
+        notes: ["Hugging Face did not answer: connection refused."],
+      }),
+    ),
+  );
+  renderPanel();
+  const empty = await screen.findByTestId("starter-empty");
+  expect(empty).toHaveTextContent("No suggested models: Hugging Face cannot be reached now.");
+  expect(screen.getByText("Hugging Face did not answer: connection refused.")).toBeInTheDocument();
+});
+
+it("names an operator's own list as theirs", async () => {
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async () => Response.json({ ...SET, source: "configured", rankedAt: undefined })),
+  );
+  renderPanel();
+  expect(await screen.findByTestId("starter-source")).toHaveTextContent(
+    "Your own list, from the Library's Starter model list.",
+  );
+});
+
+it("asks for the picked machine's llama.cpp architectures", async () => {
+  const urls: string[] = [];
+  vi.stubGlobal(
+    "fetch",
+    vi.fn(async (input: RequestInfo | URL) => {
+      urls.push(String(input));
+      if (String(input).includes("/v1/eligibility")) return Response.json({ models: [] });
+      return Response.json(SET);
+    }),
+  );
+  render(
+    <StarterSetPanel
+      budget={null}
+      engines={[
+        {
+          engine: "llama_cpp",
+          available: true,
+          accepts: [{ format: "gguf", architectures: ["qwen3moe", "qwen35"] }],
+        } as never,
+      ]}
+      where="Amish_Station"
+      contextLength={16384}
+      busy={null}
+      onDownload={() => {}}
+      onOpenRepo={() => {}}
+    />,
+  );
+  await screen.findByTestId("starter-recommended");
+  const starter = urls.find((u) => u.includes("/v1/catalogue/starter"))!;
+  expect(new URL(starter, "http://x").searchParams.get("architectures")).toBe("qwen35,qwen3moe");
 });

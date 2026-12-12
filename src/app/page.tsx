@@ -20,6 +20,7 @@ import { chatModels, firstModelState, machineStrip } from "@/lib/home";
 import { type Sources, buildRows } from "@/lib/inferenceRows";
 import { budgetFromNode, fitQuery, localTargetNode } from "@/lib/nodeBudget";
 import { isDownloadAndRun } from "@/lib/oneClickRun";
+import { starterArchitectures } from "@/lib/starter";
 import type {
   ComponentList,
   ComponentPlacementList,
@@ -117,6 +118,8 @@ export default function HomePage() {
   const { issues, loaded: issuesLoaded, reload: reloadIssues } = useIssues();
   // The last answer `/v1/node` gave, for the reads that depend on it.
   const lastNode = useRef<NodeIdentity | null>(null);
+  // And `/v1/engines`, for the llama.cpp build the starter picks must load.
+  const lastEngines = useRef<EngineList | null>(null);
 
   const loadSlow = useCallback(async () => {
     const [nodeResult, enginesResult, libraryResult, modelsResult, componentsResult] =
@@ -145,17 +148,21 @@ export default function HomePage() {
     if (nodeResult !== null) setNode(nodeResult);
     setNodeReadFailed(nodeResult === null);
     if (enginesResult !== null) setEngines(enginesResult);
+    if (enginesResult !== null) lastEngines.current = enginesResult;
     // The starter set, scored against THIS machine's devices — the one a
     // Run from Home would use. On the poll rather than once, because
     // free memory moves and the recommendation moves with it, and
     // because the library may not have been up when the page loaded.
+    // The picks are ones this machine's llama.cpp build loads (row 80).
+    const architectures = starterArchitectures(lastEngines.current?.engines);
     setStarter(
       await api
         .get<StarterSet>(
           "library",
-          `/v1/catalogue/starter?${new URLSearchParams(
-            fitQuery(known ? budgetFromNode(known) : null),
-          )}`,
+          `/v1/catalogue/starter?${new URLSearchParams({
+            ...fitQuery(known ? budgetFromNode(known) : null),
+            ...(architectures ? { architectures: architectures.join(",") } : {}),
+          })}`,
         )
         .catch(() => null),
     );

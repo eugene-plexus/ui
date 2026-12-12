@@ -7,8 +7,8 @@
  * that answer, and this module is the half of it that is words.
  *
  * Pure, no fetching, no React, for the same reason `home.ts` is: the
- * states a 32 GB card, a laptop, a CPU-only box and a stale list each
- * produce are worth asserting without a browser.
+ * states a 32 GB card, a laptop, a CPU-only box and a hub that cannot be
+ * reached each produce are worth asserting without a browser.
  *
  * **The context is written beside every verdict.** §0's measurement was
  * that the badge reads a bare `fits` while the context it was scored at
@@ -18,7 +18,7 @@
  */
 
 import { verdictWord } from "./fitWords";
-import type { Fit, StarterModel, StarterSet } from "./types";
+import type { EngineDescriptor, Fit, StarterModel, StarterSet } from "./types";
 
 /** `32k`, `262k`, `4,096`. Powers of two get the short form because that
  * is how everyone writes them; anything else keeps its digits, since a
@@ -38,10 +38,11 @@ export function fitLabel(fit: Fit | null | undefined): string {
   return `${verdictWord(fit)} at ${contextLabel(fit.contextLength)}`;
 }
 
-/** `16 Sep 2026`. The date a person judges a recommendation by. */
-export function reviewedOn(set: StarterSet | null): string | null {
-  if (!set?.reviewed) return null;
-  const parsed = new Date(`${set.reviewed}T00:00:00Z`);
+/** `16 Sep 2026`: when the hub's ranking behind this set was made. Null
+ * for an operator's own list, which has no such date. */
+export function rankedOn(set: StarterSet | null): string | null {
+  if (!set?.rankedAt) return null;
+  const parsed = new Date(set.rankedAt);
   if (Number.isNaN(parsed.getTime())) return null;
   return parsed.toLocaleDateString(undefined, {
     day: "numeric",
@@ -51,16 +52,40 @@ export function reviewedOn(set: StarterSet | null): string | null {
   });
 }
 
-/**
- * Past the window a release is allowed. Thirty days, the same number the
- * library uses and the release checklist enforces — said on screen
- * rather than only logged, because the person reading a recommendation
- * about a field that moves monthly is the one who can judge it.
- */
-export const STALE_AFTER_DAYS = 30;
+/** Where the set came from, in one line: the hub and the date, or the
+ * operator's own list (row 80). */
+export function sourceLine(set: StarterSet | null): string | null {
+  if (!set) return null;
+  if (set.source === "configured") return "Your own list, from the Library's Starter model list.";
+  const date = rankedOn(set);
+  const hub = set.hub ?? "the hub";
+  return date ? `Most downloaded on ${hub}, as of ${date}.` : null;
+}
 
-export function isStale(set: StarterSet | null): boolean {
-  return (set?.reviewedDaysAgo ?? 0) > STALE_AFTER_DAYS;
+/** The hub could not be reached when the Library last asked. */
+export function hubOffline(set: StarterSet | null): boolean {
+  return set?.source === "hub" && set.hubReachable === false;
+}
+
+/** S80-C3: a licence outside the common open ones is marked, never hidden. */
+export function licenceNote(model: StarterModel): string | null {
+  return model.openLicense === false ? "read the licence before commercial use" : null;
+}
+
+/**
+ * The architectures the picked machine's llama.cpp build loads, for the
+ * starter request (row 80): the `gguf` requirement of the llama.cpp
+ * engine's `accepts`. Null when there is no such list to send, which the
+ * Library answers without checking architectures.
+ */
+export function starterArchitectures(
+  engines: EngineDescriptor[] | null | undefined,
+): string[] | null {
+  const llama = (engines ?? []).find((e) => e.engine === "llama_cpp");
+  const names = (llama?.accepts ?? [])
+    .filter((need) => need.format === "gguf")
+    .flatMap((need) => need.architectures ?? []);
+  return names.length ? [...new Set(names)].sort() : null;
 }
 
 /** The entry the set recommends, resolved against its own list. */

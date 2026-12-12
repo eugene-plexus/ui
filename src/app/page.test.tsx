@@ -1136,9 +1136,9 @@ describe("unlocking the control root from Home", () => {
 
 describe("Home's Download and run", () => {
   const STARTER = {
-    reviewed: "2026-09-16",
-    reviewedDaysAgo: 0,
-    source: "shipped",
+    rankedAt: "2026-12-12T09:30:00Z",
+    hub: "Hugging Face",
+    source: "hub",
     models: [
       {
         sizeClass: "30B",
@@ -1183,6 +1183,29 @@ describe("Home's Download and run", () => {
     expect(await screen.findByTestId("planned-context")).toHaveTextContent(
       "Judged at 32k of conversation",
     );
+  });
+
+  it("asks for picks this machine's llama.cpp build loads (row 80)", async () => {
+    handlers.set("GET agent/v1/engines", () => ({
+      status: 200,
+      body: {
+        engines: [
+          {
+            engine: "llama_cpp",
+            available: true,
+            version: "b10948",
+            modelFormats: ["gguf"],
+            accepts: [{ format: "gguf", architectures: ["qwen35", "gemma4"] }],
+            acquisition: { installable: true },
+          },
+        ],
+      },
+    }));
+    render(<HomePage />);
+    await screen.findByTestId("home-first-model");
+    const starter = calls.find((c) => c.route.startsWith("library/v1/catalogue/starter"))!;
+    const query = new URLSearchParams(starter.route.split("?")[1]);
+    expect(query.get("architectures")).toBe("gemma4,qwen35");
   });
 
   it("names the dense pick with the library's reason, as before", async () => {

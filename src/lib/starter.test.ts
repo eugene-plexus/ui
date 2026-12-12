@@ -4,13 +4,16 @@ import {
   contextLabel,
   downloadSize,
   fitLabel,
-  isStale,
+  hubOffline,
+  licenceNote,
   orderedModels,
+  rankedOn,
   recommendedModel,
-  reviewedOn,
   shortName,
+  sourceLine,
+  starterArchitectures,
 } from "./starter";
-import type { Fit, StarterSet } from "./types";
+import type { EngineDescriptor, Fit, StarterModel, StarterSet } from "./types";
 
 function fit(verdict: Fit["verdict"], contextLength: number): Fit {
   return {
@@ -37,10 +40,10 @@ function model(sizeClass: string, sizeBytes: number) {
 }
 
 const SET = {
-  reviewed: "2026-09-16",
-  reviewedDaysAgo: 0,
-  source: "shipped",
-  engine: "llama_cpp b10999",
+  rankedAt: "2026-12-12T09:30:00Z",
+  hub: "Hugging Face",
+  hubReachable: true,
+  source: "hub",
   models: [model("4B", 2e9), model("30B", 16e9), model("8B", 5e9)],
   recommended: { sizeClass: "30B", reason: "because" },
 } as unknown as StarterSet;
@@ -86,27 +89,86 @@ describe("fitLabel", () => {
   });
 });
 
-describe("reviewedOn", () => {
-  it("renders the date a person judges the recommendation by", () => {
-    expect(reviewedOn(SET)).toContain("2026");
+describe("rankedOn", () => {
+  it("renders the date the hub's ranking was made", () => {
+    expect(rankedOn(SET)).toContain("2026");
   });
 
-  it("is null rather than Invalid Date for a broken value", () => {
-    expect(reviewedOn({ ...SET, reviewed: "not-a-date" } as StarterSet)).toBeNull();
-    expect(reviewedOn(null)).toBeNull();
+  it("is null rather than Invalid Date for a broken or missing value", () => {
+    expect(rankedOn({ ...SET, rankedAt: "not-a-date" } as StarterSet)).toBeNull();
+    expect(rankedOn({ ...SET, rankedAt: undefined } as StarterSet)).toBeNull();
+    expect(rankedOn(null)).toBeNull();
   });
 });
 
-describe("isStale", () => {
-  it("is true past the window a release is allowed", () => {
-    expect(isStale({ ...SET, reviewedDaysAgo: 31 } as StarterSet)).toBe(true);
-    expect(isStale({ ...SET, reviewedDaysAgo: 30 } as StarterSet)).toBe(false);
+describe("sourceLine", () => {
+  it("names the hub and the date the downloads were counted", () => {
+    // Row 80: the picks are the hub's most downloaded, not a list we keep.
+    const line = sourceLine(SET);
+    expect(line).toMatch(/^Most downloaded on Hugging Face, as of .*2026\.$/);
   });
 
-  it("treats a missing count as fresh rather than as stale", () => {
-    // An older library that does not send the field must not paint every
-    // install with a staleness warning it cannot substantiate.
-    expect(isStale({ ...SET, reviewedDaysAgo: undefined } as StarterSet)).toBe(false);
+  it("names an operator's own list as theirs, with no hub date", () => {
+    const own = { ...SET, source: "configured", rankedAt: undefined, hub: undefined };
+    expect(sourceLine(own as StarterSet)).toBe(
+      "Your own list, from the Library's Starter model list.",
+    );
+  });
+
+  it("says nothing when there is no set or no date", () => {
+    expect(sourceLine(null)).toBeNull();
+    expect(sourceLine({ ...SET, rankedAt: undefined } as StarterSet)).toBeNull();
+  });
+});
+
+describe("hubOffline", () => {
+  it("is true only when the hub answer says the hub could not be reached", () => {
+    expect(hubOffline({ ...SET, hubReachable: false } as StarterSet)).toBe(true);
+    expect(hubOffline(SET)).toBe(false);
+    // An operator's list never asks the hub, so it is never offline.
+    expect(hubOffline({ ...SET, source: "configured", hubReachable: false } as StarterSet)).toBe(
+      false,
+    );
+    expect(hubOffline(null)).toBe(false);
+  });
+});
+
+describe("licenceNote", () => {
+  it("marks a licence outside the common open ones and hides nothing", () => {
+    // S80-C3: no licence filter; the mark is the whole treatment.
+    const m = SET.models[0] as StarterModel;
+    expect(licenceNote({ ...m, openLicense: false })).toBe(
+      "read the licence before commercial use",
+    );
+    expect(licenceNote({ ...m, openLicense: true })).toBeNull();
+    expect(licenceNote({ ...m, openLicense: undefined })).toBeNull();
+  });
+});
+
+describe("starterArchitectures", () => {
+  it("is the llama.cpp engine's gguf architectures, once each, sorted", () => {
+    const engines = [
+      {
+        engine: "vllm",
+        accepts: [{ format: "safetensors", architectures: ["Gemma3ForCausalLM"] }],
+      },
+      {
+        engine: "llama_cpp",
+        accepts: [
+          { format: "gguf", architectures: ["qwen3", "llama"] },
+          { format: "gguf", architectures: ["llama", "gemma4"] },
+        ],
+      },
+    ] as unknown as EngineDescriptor[];
+    expect(starterArchitectures(engines)).toEqual(["gemma4", "llama", "qwen3"]);
+  });
+
+  it("is null when there is no llama.cpp list to send", () => {
+    expect(starterArchitectures(null)).toBeNull();
+    expect(starterArchitectures([])).toBeNull();
+    expect(
+      starterArchitectures([{ engine: "llama_cpp", accepts: [] }] as unknown as EngineDescriptor[]),
+    ).toBeNull();
   });
 });
 

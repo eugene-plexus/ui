@@ -358,10 +358,10 @@ export type ModelTask = LibraryComponents["schemas"]["ModelTask"];
 export type LibraryItemKind = LibraryComponents["schemas"]["LibraryItemKind"];
 export type AlreadyOwned = LibraryComponents["schemas"]["AlreadyOwned"];
 
-// The starter set (S6). One entry per size class, scored against one
-// machine, answered with no upstream call -- so it is the one catalogue
-// shape a screen can render with the hub down. `reviewed` is on the wire
-// because staleness, not error, is this feature's failure mode.
+// The starter set (S6, row 80). One entry per size class, scored against
+// one machine: the hub's most downloaded chat models, ranked by the
+// Library at most once a day and cached, so a screen still renders the
+// last ranking with the hub down (`hubReachable: false`, `rankedAt`).
 export type StarterSet = LibraryComponents["schemas"]["StarterSet"];
 export type StarterModel = LibraryComponents["schemas"]["StarterModel"];
 export type StarterRecommendation = LibraryComponents["schemas"]["StarterRecommendation"];

@@ -370,6 +370,211 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/v1beta/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * The caller's own Gemini files (row 78).
+         * @description The same store files as `GET /v1/files`, in Gemini's File shape. A file made through
+         *     OpenAI's or Anthropic's door is listed here too, and one made here is listed there. A
+         *     cached content (which is also a store file, hidden from every Files listing) is never
+         *     listed. `pageSize` is 1 to 100 (default 10); `nextPageToken` is omitted on the last page.
+         *     **`GET /v1/files` answers in this shape when the request carries `x-goog-api-key` or
+         *     `?key=`**: google-genai 3.x defaults to `/v1`, not `/v1beta`.
+         */
+        get: operations["listGeminiFilesBeta"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1beta/files/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        /**
+         * One of the caller's files in Gemini's shape (row 78).
+         * @description `name` is `files/<id>`, the store's own id. **Another owner's file reads as one that does
+         *     not exist** (404 NOT_FOUND). `GET /v1/files/{file_id}` with `x-goog-api-key` answers the same.
+         */
+        get: operations["retrieveGeminiFileBeta"];
+        put?: never;
+        post?: never;
+        /** Delete one of the caller's files, for good (row 78). */
+        delete: operations["deleteGeminiFileBeta"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/upload/v1beta/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gemini's resumable file upload (row 78).
+         * @description The protocol `google-genai` and Gemini's REST examples use. **`X-Goog-Upload-Command:
+         *     start`** (with `X-Goog-Upload-Protocol: resumable`, `X-Goog-Upload-Header-Content-Length`
+         *     and `-Content-Type`, and a JSON body `{"file": {"displayName": ...}}` in either
+         *     spelling) opens an upload in the store and answers with `X-Goog-Upload-URL`: an absolute
+         *     address on this gateway's own host, `?upload_id=...&upload_protocol=resumable`. **That
+         *     address is the credential for every later chunk**: the SDK sends no key with a chunk, so
+         *     the upload id (the store's own 96-bit id, with the owner it was made for) is the capability,
+         *     as it is at Google. The chunks (`upload`, then `upload, finalize`) are joined by the store and
+         *     answer with `X-Goog-Upload-Status: final` and `{"file": File}`. A file kept so ends after 48
+         *     hours (`expirationTime`). **A `file.name` chosen by the caller is refused**: Eugene names the
+         *     file. The `multipart` protocol, `query` and an empty file are refused naming the field.
+         *     Chunks are at most 16 MiB; the file is as large as the owner's quota allows.
+         *     `/upload/v1/files` is the same door.
+         */
+        post: operations["uploadGeminiFileBeta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/upload/v1/files": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Gemini's resumable file upload on the v1 path (row 78).
+         * @description The same door as `/upload/v1beta/files`; google-genai 3.x sends this path.
+         */
+        post: operations["uploadGeminiFileV1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1beta/cachedContents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's cached contents (row 78). */
+        get: operations["listGeminiCachedContentsBeta"];
+        put?: never;
+        /**
+         * Keep a cached content (row 78).
+         * @description A cached content is **a store file the caller owns**: its JSON is the file's bytes and its
+         *     `ttl` is the file's end (default one hour; at most 30 days, the store's limit). Nothing is
+         *     kept in the gateway. `fileData` parts are read from the caller's own files when the cache
+         *     is made, and carried inline, so deleting the file later does not empty the cache. A cache
+         *     is hidden from every Files listing and from `GET /v1beta/files`. `/v1/cachedContents` is the
+         *     same door (google-genai 3.x sends `/v1`). `usageMetadata.totalTokenCount` is left out: no
+         *     model has counted the cache.
+         */
+        post: operations["createGeminiCachedContentBeta"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1beta/cachedContents/{cache_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        /** One cached content (row 78). */
+        get: operations["retrieveGeminiCachedContentBeta"];
+        put?: never;
+        post?: never;
+        /** Delete a cached content (row 78). */
+        delete: operations["deleteGeminiCachedContentBeta"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a cached content's life (row 78).
+         * @description `ttl` or `expireTime`, one of them: it sets the store file's end, so the cache keeps its
+         *     name. Nothing else of a cache can change, as at Gemini. A bound past 30 days is refused.
+         */
+        patch: operations["updateGeminiCachedContentBeta"];
+        trace?: never;
+    };
+    "/v1/cachedContents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The caller's cached contents (row 78). */
+        get: operations["listGeminiCachedContentsV1"];
+        put?: never;
+        /**
+         * Keep a cached content (row 78).
+         * @description A cached content is **a store file the caller owns**: its JSON is the file's bytes and its
+         *     `ttl` is the file's end (default one hour; at most 30 days, the store's limit). Nothing is
+         *     kept in the gateway. `fileData` parts are read from the caller's own files when the cache
+         *     is made, and carried inline, so deleting the file later does not empty the cache. A cache
+         *     is hidden from every Files listing and from `GET /v1beta/files`. `/v1/cachedContents` is the
+         *     same door (google-genai 3.x sends `/v1`). `usageMetadata.totalTokenCount` is left out: no
+         *     model has counted the cache.
+         */
+        post: operations["createGeminiCachedContentV1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/v1/cachedContents/{cache_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        /** One cached content (row 78). */
+        get: operations["retrieveGeminiCachedContentV1"];
+        put?: never;
+        post?: never;
+        /** Delete a cached content (row 78). */
+        delete: operations["deleteGeminiCachedContentV1"];
+        options?: never;
+        head?: never;
+        /**
+         * Change a cached content's life (row 78).
+         * @description `ttl` or `expireTime`, one of them: it sets the store file's end, so the cache keeps its
+         *     name. Nothing else of a cache can change, as at Gemini. A bound past 30 days is refused.
+         */
+        patch: operations["updateGeminiCachedContentV1"];
+        trace?: never;
+    };
     "/v1beta/models": {
         parameters: {
             query?: never;
@@ -2393,7 +2598,9 @@ export interface paths {
          * @description OpenAI's `purpose`, `limit` (1 to 10,000), `order` and `after`;
          *     with `anthropic-version`, Anthropic's `limit` (1 to 1,000, default
          *     20), `after_id` and `before_id`. Another owner's files are never
-         *     listed.
+         *     listed. **With `x-goog-api-key` or `?key=` the answer is Gemini's**
+         *     (`GeminiFileList`, `pageSize` and `pageToken`; row 78): google-genai 3.x
+         *     sends its Files calls to `/v1/files`. A cached content is never listed here.
          */
         get: operations["listFiles"];
         put?: never;
@@ -2444,7 +2651,8 @@ export interface paths {
          * One of the caller's files.
          * @description **Another owner's file reads as one that does not exist**: the
          *     same 404 and the same message, so a caller learns nothing of what
-         *     others keep.
+         *     others keep. With `x-goog-api-key` or `?key=` the answer is Gemini's
+         *     `GeminiFile` (row 78).
          */
         get: operations["retrieveFile"];
         put?: never;
@@ -2759,6 +2967,89 @@ export interface paths {
          */
         post: operations["createDecision"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * No server stream here; 405.
+         * @description A stateless server opens no stream for server-initiated messages,
+         *     so this answers 405 with `Allow: POST`, as the protocol permits.
+         *     The credential is checked first.
+         */
+        get: operations["getMcp"];
+        put?: never;
+        /**
+         * Eugene's own MCP server (row 79), Streamable HTTP, stateless.
+         * @description A Model Context Protocol server on the gateway's own port, for an
+         *     agent such as Antigravity, Gemini CLI or Claude Code that adds it
+         *     once with a client key. It reads and asks; it never configures.
+         *
+         *     **The same front door as `POST /v1/chat/completions`.** The
+         *     credential (a client key, a person's sign-in with an app key, or an
+         *     operator session) is checked from the headers before any byte of
+         *     the body is read, on every spelling the router serves (`/mcp%0A`)
+         *     and for every method. The body limit is 1 MiB. A refusal is the
+         *     front door's `Problem` (401 `Missing token`, `Invalid token`,
+         *     `Key revoked`, ...).
+         *
+         *     **Stateless.** No session is held: `Mcp-Session-Id` is never set,
+         *     a restart loses nothing, and two gateways need no shared state.
+         *     The client's `Accept` must name both `application/json` and
+         *     `text/event-stream`, as the protocol requires. A request answers
+         *     as `text/event-stream` (one JSON-RPC response, after any
+         *     `notifications/progress`), except a request of protocol version
+         *     2026-07-28 that asks for no progress, which answers as one
+         *     `application/json` JSON-RPC response.
+         *
+         *     Tools (`tools/list`, `tools/call`):
+         *
+         *     * `list_models` (no arguments): the models this key may use, as
+         *       `GET /v1/models` lists them for it, with each one's state.
+         *       Result: `McpModelList`.
+         *     * `model_status` (`McpModelStatusArguments`): one model in detail.
+         *       Result: `McpModelStatus`.
+         *     * `ask_model` (`McpAskModelArguments`): a prompt to a named model,
+         *       and its whole answer. Result: `McpAskModelResult`.
+         *     * `embed` (`McpEmbedArguments`): embeddings from a named model.
+         *       Result: `McpEmbedResult`.
+         *
+         *     **Nothing a key cannot do through the OpenAI door.** `ask_model` and
+         *     `embed` are served by `POST /v1/chat/completions` and
+         *     `POST /v1/embeddings` themselves, in the gateway's own process,
+         *     with the caller's credential: the routing table, the key's model
+         *     policy, its rate, concurrency and budget, and the gateway's
+         *     parameters all apply, and are counted, as for a client of those
+         *     doors. The reads are `GET /v1/models` for the caller. A refusal is
+         *     a tool result with `isError: true`, its text the door's own
+         *     message, and its `structuredContent` an `McpToolError` carrying
+         *     the door's status and words.
+         *
+         *     **What a key sees** (R79-C2): models, their state, their context
+         *     length, what they serve, and the serving machine's label. Never an
+         *     address, a path, another key, a person or a setting: an engine's
+         *     failure is passed on with addresses and folders cut out.
+         *
+         *     **Progress.** A `tools/call` of `ask_model` that carries
+         *     `_meta.progressToken` gets the answer's text as it arrives, in
+         *     `notifications/progress` (`message` holds the new text). The tool
+         *     result is still the whole answer.
+         */
+        post: operations["postMcp"];
+        /**
+         * No session to end; 405.
+         * @description A stateless server holds no session, so there is nothing to end:
+         *     405 with `Allow: POST`. The credential is checked first.
+         */
+        delete: operations["deleteMcp"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3511,6 +3802,14 @@ export interface components {
                 functionCallingConfig?: components["schemas"]["GeminiFunctionCallingConfig"];
             };
             generationConfig?: components["schemas"]["GeminiGenerationConfig"];
+            /**
+             * @description `cachedContents/<id>`, one of the caller's own (row 78). Its `contents` come first, then
+             *     the request's. Its `systemInstruction`, `tools` and `toolConfig` are used, and the
+             *     request may not set one the cache has (400, as at Gemini). A cache made for another
+             *     model is a 400; another owner's is a 404. `usageMetadata.cachedContentTokenCount` is
+             *     reported only when the engine reports cached prompt tokens.
+             */
+            cachedContent?: string;
             /** @description Accepted; named as ignored because no local safety filter runs. */
             safetySettings?: {
                 category?: string;
@@ -3536,10 +3835,16 @@ export interface components {
          */
         GeminiPart: {
             text?: string;
+            /**
+             * @description `mimeType` or, as google-genai 3.x spells it, `mime_type` (row 78: the SDK's bytes parts
+             *     were refused before); both is a 400 unless equal.
+             */
             inlineData?: {
-                mimeType: string;
+                mimeType?: string;
+                mime_type?: string;
                 data: string;
             };
+            fileData?: components["schemas"]["GeminiFileData"];
             functionCall?: {
                 /** @description Preserved when supplied; otherwise the shared path assigns one. */
                 id?: string;
@@ -3763,6 +4068,117 @@ export interface components {
         GeminiModelNameMapping: {
             model: string;
             targets: string[];
+        };
+        /** @description The empty object Gemini answers a delete with. */
+        GeminiEmpty: Record<string, never>;
+        /**
+         * @description Gemini's File resource over a store file (row 78). `name` is `files/<store id>`; `uri` is an
+         *     absolute address on this gateway (`/v1beta/files/<id>` or `/v1/files/<id>`, as the request
+         *     came), which `fileData.fileUri` reads back for the same owner only. `sizeBytes` is a
+         *     string, as Gemini's int64 is. `expirationTime` is the file's end, and is left out when
+         *     the file has none (a file made through OpenAI's door is kept until deleted); a file made
+         *     here ends 48 hours after it was made. `state` is always ACTIVE: the store has the bytes
+         *     before it answers.
+         */
+        GeminiFile: {
+            name: string;
+            displayName?: string;
+            mimeType: string;
+            sizeBytes: string;
+            /** Format: date-time */
+            createTime: string;
+            /** Format: date-time */
+            updateTime: string;
+            /** Format: date-time */
+            expirationTime?: string;
+            /** @description Base64 of the hex digest, as Gemini reports it. */
+            sha256Hash?: string;
+            uri: string;
+            /** @enum {string} */
+            state: "ACTIVE";
+            /** @enum {string} */
+            source: "UPLOADED";
+        };
+        GeminiFileList: {
+            files: components["schemas"]["GeminiFile"][];
+            /** @description Omitted on the last page. */
+            nextPageToken?: string;
+        };
+        /**
+         * @description The JSON body of an upload's `start`. Both spellings are read: `displayName` and
+         *     `display_name` (google-genai 3.x), `mimeType` and `mime_type`, `sizeBytes` and
+         *     `size_bytes`. The headers `X-Goog-Upload-Header-Content-Length` and `-Content-Type` win.
+         */
+        GeminiFileUploadStart: {
+            file?: {
+                /** @description Refused when set: Eugene names the file. */
+                name?: string;
+                displayName?: string;
+                display_name?: string;
+                mimeType?: string;
+                mime_type?: string;
+                sizeBytes?: string;
+                size_bytes?: number;
+            };
+        };
+        /** @description `{}` while the upload is open; `{"file": File}` after `upload, finalize`. */
+        GeminiFileUploadResult: {
+            file?: components["schemas"]["GeminiFile"];
+        };
+        /**
+         * @description A reference to one of the caller's own files (row 78). The last `files/<id>` in `fileUri`
+         *     names it (an absolute address, as `File.uri` gives, or `files/<id>`); the host is not
+         *     checked. The file is read from the store and carried inline, as `file_id` is on the other
+         *     doors: a PDF as a PDF, an image as an image, UTF-8 text as text. **Another owner's file is a
+         *     404**, as a file that does not exist. An address that is not one of this gateway's files
+         *     is a 400. google-genai sends `file_uri` and `mime_type`; both spellings are read.
+         */
+        GeminiFileData: {
+            fileUri?: string;
+            file_uri?: string;
+            mimeType?: string;
+            mime_type?: string;
+        };
+        /**
+         * @description Gemini's CachedContent over a store file (row 78). `name` is `cachedContents/<store file
+         *     id>`. `expireTime` is the file's end. `updateTime` and `usageMetadata` are left out: the
+         *     store does not record when a life was last changed, and no model counted the cache.
+         */
+        GeminiCachedContent: {
+            name: string;
+            displayName?: string;
+            model: string;
+            /** Format: date-time */
+            createTime: string;
+            /** Format: date-time */
+            expireTime: string;
+        };
+        GeminiCachedContentList: {
+            cachedContents: components["schemas"]["GeminiCachedContent"][];
+            nextPageToken?: string;
+        };
+        /**
+         * @description `model`, then at least one of `contents`, `systemInstruction` and `tools`; `ttl` ("300s") or
+         *     `expireTime` (RFC 3339), one of them, default one hour. A use of the cache names the same
+         *     model as `model` resolves to, or is refused.
+         */
+        GeminiCreateCachedContentRequest: {
+            model: string;
+            displayName?: string;
+            contents?: components["schemas"]["GeminiContent"][];
+            systemInstruction?: components["schemas"]["GeminiContent"];
+            tools?: components["schemas"]["GeminiTool"][];
+            toolConfig?: {
+                functionCallingConfig?: components["schemas"]["GeminiFunctionCallingConfig"];
+            };
+            ttl?: string;
+            /** Format: date-time */
+            expireTime?: string;
+        };
+        GeminiUpdateCachedContentRequest: {
+            ttl?: string;
+            /** Format: date-time */
+            expireTime?: string;
         };
         GeminiErrorResponse: {
             error: {
@@ -8415,6 +8831,155 @@ export interface components {
             type: "file_deleted";
         };
         /**
+         * @description One JSON-RPC 2.0 message of the Model Context Protocol. The protocol's
+         *     own schema governs its fields; the gateway names only the version.
+         */
+        McpMessage: {
+            /** @constant */
+            jsonrpc: "2.0";
+            id?: string | number | null;
+            /** @description `initialize`, `tools/list`, `tools/call`, `ping`, or a notification. */
+            method?: string;
+            params?: components["schemas"]["McpToolCallParams"];
+            result?: components["schemas"]["McpToolCallResult"];
+        } & {
+            [key: string]: unknown;
+        };
+        /** @description The `params` of a `tools/call`; other methods carry the protocol's own. */
+        McpToolCallParams: {
+            name?: components["schemas"]["McpToolName"];
+            arguments?: components["schemas"]["McpModelStatusArguments"] | components["schemas"]["McpAskModelArguments"] | components["schemas"]["McpEmbedArguments"] | Record<string, never>;
+        } & {
+            [key: string]: unknown;
+        };
+        /** @enum {string} */
+        McpToolName: "list_models" | "model_status" | "ask_model" | "embed";
+        /**
+         * @description The `result` of a `tools/call`. `structuredContent` is the tool's
+         *     result, or an `McpToolError` when `isError` is true; `content` holds
+         *     the same as text for a client that reads only text.
+         */
+        McpToolCallResult: {
+            isError?: boolean;
+            structuredContent?: components["schemas"]["McpModelList"] | components["schemas"]["McpModelStatus"] | components["schemas"]["McpAskModelResult"] | components["schemas"]["McpEmbedResult"] | components["schemas"]["McpToolError"];
+        } & {
+            [key: string]: unknown;
+        };
+        /**
+         * @description `ready`: a request is served now. `asleep`: stopped, and a request
+         *     starts it (it waits for the load). `loading`: starting, or
+         *     restarting on a new build. `unavailable`: nothing serves it now
+         *     (`model_status` says why when the engine said).
+         * @enum {string}
+         */
+        McpModelState: "ready" | "asleep" | "loading" | "unavailable";
+        /** @description One model a key may use, as `list_models` gives it. */
+        McpModel: {
+            /** @description What to pass as `model` to `ask_model` or `embed`, as `GET /v1/models` spells it. */
+            id: string;
+            state: components["schemas"]["McpModelState"];
+            /** @description The smallest context of its backends, in tokens. Null when no backend says. */
+            contextLength?: number | null;
+            /**
+             * @description What it can be asked for, as `x_eugene_plexus.surfaces` on
+             *     `GET /v1/models` names it: `chat` for `ask_model`, `embeddings`
+             *     for `embed`, and the others (`image`, `speech`, ...).
+             */
+            serves: string[];
+            /**
+             * @description True only when every backend of the model confirms inference on a
+             *     machine of this install, so what is sent to it stays there.
+             */
+            local: boolean;
+        };
+        McpModelList: {
+            models: components["schemas"]["McpModel"][];
+        };
+        McpModelStatusArguments: {
+            model: string;
+        };
+        /** @description One machine that serves the model, by the label the console shows. */
+        McpMachine: {
+            /** @description The machine's label, else its name. Never an address. */
+            machine: string;
+            /**
+             * @description The engine's state as its agent reports it (`ready`, `stopped`,
+             *     `starting`, `loading`, `draining`, `failed`, ...), or `ready` for
+             *     a provider account, which has no engine of ours.
+             */
+            state: string;
+            /** @description Whether the model is in memory there and answers now. */
+            loaded: boolean;
+        };
+        McpModelStatus: {
+            id: string;
+            state: components["schemas"]["McpModelState"];
+            contextLength?: number | null;
+            serves: string[];
+            local: boolean;
+            machines: components["schemas"]["McpMachine"][];
+            /**
+             * @description The engine's own words for its latest failure (a spawn error, an
+             *     exit, a readiness check that never passed), with addresses and
+             *     folders cut out. Null when none is recorded.
+             */
+            lastFailure?: string | null;
+        };
+        McpFile: {
+            name: string;
+            text: string;
+        };
+        McpAskModelArguments: {
+            model: string;
+            prompt: string;
+            /** @description System text, sent before the prompt. */
+            system?: string;
+            /** @description Files as text, sent with the prompt, each under its name. */
+            files?: components["schemas"]["McpFile"][];
+            max_tokens?: number;
+            temperature?: number;
+        };
+        McpUsage: {
+            promptTokens?: number | null;
+            completionTokens?: number | null;
+        };
+        McpAskModelResult: {
+            /** @description The model that answered (a role or an alias names the one it reached). */
+            model: string;
+            text: string;
+            /** @description The chat door's `finish_reason`, such as `stop` or `length`. */
+            finishReason?: string | null;
+            usage?: components["schemas"]["McpUsage"] | null;
+        };
+        McpEmbedArguments: {
+            model: string;
+            input: components["schemas"]["McpEmbedInput"];
+        };
+        /** @description One text, or up to 256 texts. */
+        McpEmbedInput: string | string[];
+        McpEmbedResult: {
+            model: string;
+            dimensions: number;
+            /** @description One vector for each input, in the order given. */
+            embeddings: number[][];
+            usage?: components["schemas"]["McpUsage"] | null;
+        };
+        /**
+         * @description Why a tool did not run, as the door that serves it answered: the
+         *     same status and words a client of `POST /v1/chat/completions` or
+         *     `POST /v1/embeddings` gets for the same request.
+         */
+        McpToolError: {
+            status: number;
+            /** @description The door's `error.type`. */
+            type?: string | null;
+            /** @description The door's `error.code`, such as `rate_limited` or `insufficient_quota`. */
+            code?: string | null;
+            message: string;
+            /** @description The door's `Retry-After`, when it gave one. */
+            retryAfterSeconds?: number | null;
+        };
+        /**
          * @description Acknowledgement returned by `POST /v1/admin/restart`. The
          *     component schedules its own process exit shortly after returning
          *     this response (typically a few hundred ms — long enough for the
@@ -9310,6 +9875,60 @@ export interface components {
         };
     };
     responses: {
+        /** @description Invalid request; the message names the field and the observed cause. */
+        GeminiBadRequest: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["GeminiErrorResponse"];
+            };
+        };
+        /** @description No usable credential. */
+        GeminiUnauthorized: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["GeminiErrorResponse"];
+            };
+        };
+        /** @description The owner turned files off in Settings, or the key may not do this. */
+        GeminiForbidden: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["GeminiErrorResponse"];
+            };
+        };
+        /** @description No such file, cache or upload for this caller (another owner's reads the same). */
+        GeminiNotFound: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["GeminiErrorResponse"];
+            };
+        };
+        /** @description Over the chunk limit (16 MiB) or the owner's quota; the message says the numbers. */
+        GeminiTooLarge: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["GeminiErrorResponse"];
+            };
+        };
+        /** @description The store is not answering; the message names the cause. */
+        GeminiUnavailable: {
+            headers: {
+                [name: string]: unknown;
+            };
+            content: {
+                "application/json": components["schemas"]["GeminiErrorResponse"];
+            };
+        };
         /** @description Error response in RFC 7807 problem+json format. */
         Problem: {
             headers: {
@@ -10060,6 +10679,443 @@ export interface operations {
                     "application/json": components["schemas"]["GeminiErrorResponse"];
                 };
             };
+        };
+    };
+    listGeminiFilesBeta: {
+        parameters: {
+            query?: {
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page of the caller's files. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiFileList"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    retrieveGeminiFileBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The file. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiFile"];
+                };
+            };
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    deleteGeminiFileBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted; the body is empty, as Gemini's is. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiEmpty"];
+                };
+            };
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    uploadGeminiFileBeta: {
+        parameters: {
+            query?: {
+                upload_id?: string;
+                upload_protocol?: "resumable";
+            };
+            header: {
+                "X-Goog-Upload-Protocol"?: "resumable";
+                "X-Goog-Upload-Command": string;
+                "X-Goog-Upload-Header-Content-Length"?: number;
+                "X-Goog-Upload-Header-Content-Type"?: string;
+                "X-Goog-Upload-File-Name"?: string;
+                "X-Goog-Upload-Offset"?: number;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeminiFileUploadStart"];
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description The upload is open (`X-Goog-Upload-Status: active`, `X-Goog-Upload-URL`), or finished (`final`, with the File). */
+            200: {
+                headers: {
+                    "X-Goog-Upload-Status"?: "active" | "final" | "cancelled";
+                    "X-Goog-Upload-URL"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiFileUploadResult"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            404: components["responses"]["GeminiNotFound"];
+            413: components["responses"]["GeminiTooLarge"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    uploadGeminiFileV1: {
+        parameters: {
+            query?: {
+                upload_id?: string;
+                upload_protocol?: "resumable";
+            };
+            header: {
+                "X-Goog-Upload-Protocol"?: "resumable";
+                "X-Goog-Upload-Command": string;
+                "X-Goog-Upload-Header-Content-Length"?: number;
+                "X-Goog-Upload-Header-Content-Type"?: string;
+                "X-Goog-Upload-File-Name"?: string;
+                "X-Goog-Upload-Offset"?: number;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["GeminiFileUploadStart"];
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description As `/upload/v1beta/files`. */
+            200: {
+                headers: {
+                    "X-Goog-Upload-Status"?: "active" | "final" | "cancelled";
+                    "X-Goog-Upload-URL"?: string;
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiFileUploadResult"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            404: components["responses"]["GeminiNotFound"];
+            413: components["responses"]["GeminiTooLarge"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    listGeminiCachedContentsBeta: {
+        parameters: {
+            query?: {
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContentList"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    createGeminiCachedContentBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiCreateCachedContentRequest"];
+            };
+        };
+        responses: {
+            /** @description The cached content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContent"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            404: components["responses"]["GeminiNotFound"];
+            413: components["responses"]["GeminiTooLarge"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    retrieveGeminiCachedContentBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cached content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContent"];
+                };
+            };
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    deleteGeminiCachedContentBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted; the body is empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiEmpty"];
+                };
+            };
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    updateGeminiCachedContentBeta: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiUpdateCachedContentRequest"];
+            };
+        };
+        responses: {
+            /** @description The cached content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContent"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    listGeminiCachedContentsV1: {
+        parameters: {
+            query?: {
+                pageSize?: number;
+                pageToken?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description One page. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContentList"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    createGeminiCachedContentV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiCreateCachedContentRequest"];
+            };
+        };
+        responses: {
+            /** @description The cached content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContent"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            403: components["responses"]["GeminiForbidden"];
+            404: components["responses"]["GeminiNotFound"];
+            413: components["responses"]["GeminiTooLarge"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    retrieveGeminiCachedContentV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The cached content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContent"];
+                };
+            };
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    deleteGeminiCachedContentV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Deleted; the body is empty. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiEmpty"];
+                };
+            };
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
+        };
+    };
+    updateGeminiCachedContentV1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                cache_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GeminiUpdateCachedContentRequest"];
+            };
+        };
+        responses: {
+            /** @description The cached content. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GeminiCachedContent"];
+                };
+            };
+            400: components["responses"]["GeminiBadRequest"];
+            401: components["responses"]["GeminiUnauthorized"];
+            404: components["responses"]["GeminiNotFound"];
+            503: components["responses"]["GeminiUnavailable"];
         };
     };
     listGeminiModelsBeta: {
@@ -12757,6 +13813,8 @@ export interface operations {
                 after?: string;
                 after_id?: string;
                 before_id?: string;
+                pageSize?: number;
+                pageToken?: string;
             };
             header?: never;
             path?: never;
@@ -12770,7 +13828,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OpenAIFileList"] | components["schemas"]["AnthropicFileList"];
+                    "application/json": components["schemas"]["OpenAIFileList"] | components["schemas"]["AnthropicFileList"] | components["schemas"]["GeminiFileList"];
                 };
             };
             /** @description No usable credential. */
@@ -12879,7 +13937,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OpenAIFile"] | components["schemas"]["AnthropicFileMetadata"];
+                    "application/json": components["schemas"]["OpenAIFile"] | components["schemas"]["AnthropicFileMetadata"] | components["schemas"]["GeminiFile"];
                 };
             };
             /** @description No such file for this caller. */
@@ -12919,7 +13977,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["OpenAIFileDeleted"] | components["schemas"]["AnthropicFileDeleted"];
+                    "application/json": components["schemas"]["OpenAIFileDeleted"] | components["schemas"]["AnthropicFileDeleted"] | components["schemas"]["GeminiEmpty"];
                 };
             };
             /** @description No such file for this caller. */
@@ -13524,6 +14582,114 @@ export interface operations {
                 content: {
                     "application/json": components["schemas"]["OpenAIErrorResponse"];
                 };
+            };
+        };
+    };
+    getMcp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            401: components["responses"]["Problem"];
+            /** @description Only POST is served. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    postMcp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["McpMessage"];
+            };
+        };
+        responses: {
+            /**
+             * @description The JSON-RPC response, as one `text/event-stream` event
+             *     (preceded by any progress notifications for its request), each
+             *     event's `data` one `McpMessage`; or, for a request of protocol
+             *     version 2026-07-28 that asks for no progress, one `McpMessage`
+             *     as `application/json`.
+             */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                    "application/json": components["schemas"]["McpMessage"];
+                };
+            };
+            /** @description A notification or a response from the client, accepted. */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /**
+             * @description Not a JSON-RPC message, or a query string on the address (the
+             *     key goes in the `Authorization` header, never in a URL).
+             */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            401: components["responses"]["Problem"];
+            /** @description The `Accept` header does not name both media types. */
+            406: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The body is larger than 1 MiB. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description The gateway is starting or stopping. Try again in a moment. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    deleteMcp: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            401: components["responses"]["Problem"];
+            /** @description Only POST is served. */
+            405: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

@@ -1118,37 +1118,32 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * The shipped starter set, scored against this machine.
-         * @description A handful of general-purpose instruct models, one per size
-         *     class, and which of them this machine should take. The answer
-         *     to "I have no idea which of the four hundred thousand models on
-         *     that site I want", which is where a first install actually
-         *     stalls.
+         * The hub's most-downloaded chat models, one per size class, scored against this machine.
+         * @description A handful of general-purpose chat models, one per size class,
+         *     and which of them this machine should take. The answer to "I
+         *     have no idea which of the four hundred thousand models on that
+         *     site I want", which is where a first install actually stalls.
          *
-         *     **It answers with no upstream call.** Every number a fit needs --
-         *     the recommended file's size, the model's parameter count, layer
-         *     and attention counts, trained context -- was measured once by the
-         *     review that produced the list and is carried in it, so this
-         *     endpoint works with the catalogue disabled, the hub down, or no
-         *     internet at all. Downloading one still needs the hub; choosing
-         *     one does not.
+         *     **Ranked from the hub, not from a list we keep** (row 80, Troy's
+         *     rule of 2026-12-08: no model kind or provider uses a curated
+         *     list). The picks are the hub's most-downloaded GGUF chat models
+         *     of each size class over the last 30 days, aggregated by
+         *     `base_model`, that the caller's llama.cpp build can load
+         *     (`architectures`). A model released this week shows the day the
+         *     hub ranks it. Downloads are the community's judgement, not a
+         *     quality score, and the answer says so.
          *
-         *     **The list is data, not code.** It ships inside the wheel as
-         *     `starter_models.yaml` and `starterModelsFile` points at another
-         *     one. An empty list is a valid answer and means "we have no
-         *     recommendation" -- a client should offer search rather than
-         *     invent a model. No model name is hard-coded anywhere in this
-         *     component.
+         *     **When it reaches the hub.** The first request ranks; the
+         *     ranking is kept on the Library's disk for 24 hours and refreshed
+         *     in the background after that, while the kept answer is served.
+         *     When the hub cannot be reached, the last ranking is served with
+         *     `rankedAt` and `hubReachable: false`; with none kept, the answer
+         *     is empty and says why, and a client offers search.
          *
-         *     **`reviewed` is on the wire because staleness is the failure
-         *     mode.** Models move fast enough that a list nobody has looked at
-         *     for a year is worse than no list, so the date travels with the
-         *     recommendation and a client is expected to show it. A release is
-         *     gated on a review under thirty days old.
-         *
-         *     Ranking is by upstream's 30-day download count and says so.
-         *     There is no quality score here, invented or borrowed -- the same
-         *     rule the quant table follows.
+         *     **An operator's own list wins.** When `starterModelsFile` is set,
+         *     that file is the list (`source: configured`) and the hub is not
+         *     asked. An empty list there is a valid answer and means "recommend
+         *     nothing".
          */
         get: operations["getStarterModels"];
         put?: never;
@@ -4093,30 +4088,30 @@ export interface components {
         };
         /**
          * @description The starter set as this install has it, scored against one
-         *     machine. Every field that could go stale carries the evidence
-         *     for how stale it is.
+         *     machine: the hub's ranking (`source: hub`) or an operator's own
+         *     list (`source: configured`).
          */
         StarterSet: {
             /**
-             * Format: date
-             * @description When a human last accepted a review of this list. Shown to
-             *     the person, not just logged: "Reviewed 15 Sep 2026" is the
-             *     one thing that lets them judge a recommendation about a
-             *     field that moves monthly.
+             * Format: date-time
+             * @description When the hub's ranking behind this answer was computed. Shown
+             *     to the person ("Most downloaded on Hugging Face, as of 12 Dec
+             *     2026"). Absent for an operator's own list, and for an empty
+             *     answer when no ranking was ever made.
              */
-            reviewed: string;
+            rankedAt?: string;
             /**
-             * @description Computed here so a client does not have to do date
-             *     arithmetic to decide whether to say "this is old".
+             * @description The label of the catalogue source the ranking came from, e.g.
+             *     `Hugging Face`. Absent for an operator's own list.
              */
-            reviewedDaysAgo?: number;
+            hub?: string;
             /**
-             * @description The engine build every entry was verified to load, e.g.
-             *     `llama_cpp b10948`. A starter model the installed engine
-             *     cannot load is the one recommendation worse than none, so
-             *     the build that proved it is recorded rather than assumed.
+             * @description False when the last attempt to rank failed because the hub
+             *     could not be reached or refused: the models are then the last
+             *     ranking (from `rankedAt`), or none, and `notes` names the
+             *     observed cause. Absent for an operator's own list.
              */
-            engine?: string;
+            hubReachable?: boolean;
             source: components["schemas"]["StarterSetSource"];
             /**
              * @description One entry per size class. Empty is valid and means there is
@@ -4126,15 +4121,15 @@ export interface components {
             recommended?: components["schemas"]["StarterRecommendation"];
             /**
              * @description What the caller should know about this answer: an empty
-             *     list and why, a list older than the release gate allows, a
-             *     budget that came from an override.
+             *     list and why, a hub that cannot be reached, a list that was
+             *     not checked against an engine build.
              */
             notes?: string[];
         };
         /**
-         * @description `shipped` is the list inside the wheel; `configured` is a file
-         *     `starterModelsFile` points at. An operator who replaced the list
-         *     should see that they did.
+         * @description `hub` is the hub's own ranking, computed by this Library;
+         *     `configured` is a file `starterModelsFile` points at. An operator
+         *     who replaced the list should see that they did.
          *
          *     A named schema rather than an inline enum, and the reason is a
          *     codegen hazard rather than taste: `datamodel-code-generator`
@@ -4145,55 +4140,11 @@ export interface components {
          *     this size are a collision waiting for the next schema.
          * @enum {string}
          */
-        StarterSetSource: "shipped" | "configured";
-        /**
-         * @description A CPU measurement on the named test machine, using the recorded
-         *     engine build. These rates do not predict speed on the caller's
-         *     machine. The monthly review measures files up to 8 GiB and keeps
-         *     a proof only while the repo, file, size and engine tag are unchanged.
-         *     Larger files need a hand measurement. If those inputs change,
-         *     their proof returns to architecture-only with a note that a new
-         *     hand measurement is needed.
-         * @example {
-         *       "decodeTokensPerSecond": 13.85,
-         *       "promptTokensPerSecond": 175.4,
-         *       "promptTokens": 512,
-         *       "decodeTokens": 128,
-         *       "threads": 16,
-         *       "machine": "AMD Ryzen 9 9950X (16 cores), Troy's workstation",
-         *       "engine": "llama_cpp b10948",
-         *       "measuredOn": "2026-10-21"
-         *     }
-         */
-        CpuProof: {
-            /** @description Mean decode speed in tok/s across the benchmark runs. */
-            decodeTokensPerSecond: number;
-            /** @description Mean prompt processing speed in tok/s across the benchmark runs. */
-            promptTokensPerSecond: number;
-            /** @description Number of prompt tokens per benchmark run, normally 512. */
-            promptTokens: number;
-            /** @description Number of generated tokens per benchmark run, normally 128. */
-            decodeTokens: number;
-            /** @description Number of CPU threads used by llama-bench. */
-            threads: number;
-            /**
-             * @description The machine on which the speed was measured, including its
-             *     processor name and core count. The monthly review reads the
-             *     processor name at run time.
-             */
-            machine: string;
-            /** @description The pinned engine and build used, e.g. `llama_cpp b10948`. */
-            engine: string;
-            /**
-             * Format: date
-             * @description Date on which this speed was measured.
-             */
-            measuredOn: string;
-        };
+        StarterSetSource: "hub" | "configured";
         /**
          * @description One entry: a base model, the repo a quant of it comes from, the
-         *     one file to fetch, and everything a fit needs -- measured once by
-         *     the review, carried here so no upstream call is required.
+         *     one file to fetch, and everything a fit needs, read from the
+         *     file's own header when the ranking was made.
          */
         StarterModel: {
             /**
@@ -4213,10 +4164,12 @@ export interface components {
              */
             baseModel: string;
             /**
-             * @description The repo the file comes from -- one mirror of many, chosen
-             *     from a short list of publishers a human maintains. Never the
-             *     highest-download repo automatically; that is how a
-             *     keyword-stuffed finetune becomes a default.
+             * @description The repo the file comes from: the most downloaded repo whose
+             *     card names `baseModel` as its `base_model` and that has the
+             *     quant the fit picks (S80-C1). No publisher list. A repo that
+             *     names a different base model, or none, never stands in, and
+             *     a repo whose name marks a de-aligned or specialised model is
+             *     never chosen.
              */
             repo: string;
             /** @description The repo-relative path of the recommended quant. */
@@ -4228,34 +4181,33 @@ export interface components {
             /** Format: int64 */
             parameters?: number;
             /**
-             * @description The GGUF architecture id, e.g. `qwen35`. Recorded because
-             *     the review checks it against the pinned engine's own
-             *     architecture list -- a model no engine here can load must
-             *     never be recommended.
+             * @description The GGUF architecture id, e.g. `qwen35`. A pick's
+             *     architecture is in the `architectures` the caller sent, so the
+             *     engine that asked can load it.
              */
             architecture?: string;
             /** @description What the model was trained for, not what fits. */
             contextLength?: number;
             license?: string;
             /**
-             * @description One sentence, in the review's words: why this entry is in
-             *     the list. Downloads, and the window they were counted over.
+             * @description True when `license` is one of the common open licences
+             *     (Apache 2.0, MIT, BSD, CC BY, and the Gemma, Llama and Qwen
+             *     model licences). False otherwise, including no licence: a
+             *     client marks the entry "read the licence before commercial
+             *     use" (S80-C3). Not a filter: such a model is still offered.
+             */
+            openLicense?: boolean;
+            /**
+             * @description One sentence: why this entry is in the list. Downloads, and
+             *     the window they were counted over.
              */
             why: string;
             /**
              * Format: int64
-             * @description The 30-day download count the ranking used, as of
-             *     `reviewed`. A number with a date on it rather than a live
-             *     one, because this endpoint makes no upstream call.
+             * @description The 30-day download count the ranking used, summed over the
+             *     repos that name `baseModel`, as of `rankedAt`.
              */
             downloads30d?: number;
-            /**
-             * @description Measured CPU speed on the named test machine. Absent or null
-             *     when only the architecture was checked. A mixture-of-experts
-             *     entry without a proof is never recommended on a machine with
-             *     no graphics card.
-             */
-            cpuProof?: components["schemas"]["CpuProof"] | null;
             fit?: components["schemas"]["Fit"];
             /**
              * @description The largest context this entry fits entirely in GPU memory
@@ -4274,9 +4226,8 @@ export interface components {
             maxContextExpertsInRam?: number | null;
             alreadyOwned?: components["schemas"]["AlreadyOwned"];
             /**
-             * @description This entry's facts for `POST /v1/eligibility` (LS2), from what
-             *     the review recorded: a GGUF of `architecture`, at `label`.
-             *     No upstream call, like the rest of this answer.
+             * @description This entry's facts for `POST /v1/eligibility` (LS2): a GGUF
+             *     of `architecture`, at `label`.
              */
             facts?: components["schemas"]["EligibilityCandidate"];
         };
@@ -4303,14 +4254,13 @@ export interface components {
              *     entries of one class that both fit, the dense one is
              *     recommended. The prose names what goes where.
              *
-             *     On a machine with no graphics card, the largest entry that
-             *     fits in memory and whose `cpuProof.decodeTokensPerSecond`
-             *     is at or above `starterCpuFloorTokensPerSecond` (default 4 tok/s,
-             *     configurable from 1 to 100). The speed is the test machine's,
-             *     and the reason names that machine. No speed is predicted for this machine.
-             *     If no entry that fits has a proof at or above the floor,
-             *     recommend the smallest dense entry that fits and explain
-             *     the lack of qualifying measurements, using tokens and tok/s.
+             *     On a machine with no graphics card, the largest dense entry
+             *     whose file is at most `starterCpuMaxFileGiB` (default 5 GiB)
+             *     and that fits in memory. A mixture-of-experts entry with 3B
+             *     active parameters or fewer may win over a dense entry of a
+             *     smaller size class when it fits in memory. This is a size
+             *     rule, not a measured speed, and the reason says so and names
+             *     the file size. No speed is predicted.
              */
             reason: string;
         };
@@ -10736,6 +10686,15 @@ export interface operations {
                  *     across both read `split`, which a launch refuses.
                  */
                 gpuCount?: number;
+                /**
+                 * @description The GGUF architectures the caller's llama.cpp build loads, comma
+                 *     separated: the `architectures` of the `gguf` requirement in that
+                 *     engine's `accepts` (`GET /v1/engines` on the agent). Each class
+                 *     then takes its most downloaded model whose architecture is in
+                 *     the list; a model the installed engine cannot load is never a
+                 *     pick. Omitted, no architecture is checked, and `notes` says so.
+                 */
+                architectures?: string[];
             };
             header?: never;
             path?: never;
