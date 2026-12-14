@@ -54,17 +54,18 @@ jobs:
       - name: Install
         run: npm ci
 
+      # Match the specs fallback before running other project scripts.
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Test
+        run: npm test -- --run
+
       - name: Lint
         run: npm run lint
 
       - name: Format check
         run: npm run format:check
-
-      - name: Typecheck
-        run: npm run typecheck
-
-      - name: Test
-        run: npm test
 
       - name: Engine overview regressions detect broken behavior
         run: node scripts/check-engines-sabotage.mjs
