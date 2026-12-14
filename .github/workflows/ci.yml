@@ -90,34 +90,12 @@ jobs:
       - name: Gateway operations dashboard in Chrome
         run: node scripts/metrics-browser-acceptance.mjs out test-results/metrics
 
-  wheel:
-    name: Build the eugene-plexus-ui wheel
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-node@v6
-        with:
-          node-version: "24"
-          cache: npm
-
+      # Stage the same static export exercised by the browser checks.
       - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
-
-      - name: Install
-        run: npm ci
-
-      # The browser half of an install is a Python distribution: the
-      # static export staged into `python/eugene_plexus_ui/static/` and
-      # wrapped by hatchling. The agent finds it through
-      # `importlib.resources`, so a wheel that builds but contains no
-      # index.html is installable, importable, and useless in a way only
-      # a browser would notice -- which is what the assertions below are
-      # for. Nothing is published here; publishing belongs to the
-      # release, which follows the install work.
-      - name: Build the export and stage it
-        run: npm run build:python
+      - name: Stage the tested export
+        run: node scripts/stage-python.mjs
 
       - name: Build the wheel
         run: |
